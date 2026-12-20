@@ -1,0 +1,2264 @@
+/// <reference types="vite/client" />
+import React, { useState as state, useEffect as effect } from "react";
+import { createRoot } from "react-dom/client";
+import { createClient } from "@supabase/supabase-js";
+import {
+  House,
+  CalendarDays,
+  Plus,
+  ChartNoAxesCombined,
+  UserRound,
+  Layers,
+  Clock3,
+  Target,
+  NotebookPen,
+  Timer,
+  ArrowRight,
+  BookOpen,
+  RefreshCw,
+  TriangleAlert,
+  ClipboardList,
+  Sun,
+  Moon,
+  Trash2,
+  Pencil,
+  Check,
+  X,
+  Send,
+  ChevronLeft,
+  ChevronRight,
+  Menu,
+  Download,
+  Flag,
+  Play,
+  Pause,
+  GraduationCap,
+  Share2,
+} from "lucide-react";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
+import QRCode from "qrcode";
+import katex from "katex";
+import "katex/dist/katex.min.css";
+import "@fontsource-variable/inter/index.css";
+import "./style.css";
+import { logo, Mountain } from "./art";
+import { dateKey, shift, score, interval } from "./logic";
+const url = import.meta.env.VITE_SUPABASE_URL,
+  key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const db = url && key ? createClient(url, key) : null,
+  base = location.href.split(/[?#]/)[0];
+const subjects: any = {
+  Matemática:
+    "Função quadrática,Geometria plana,Trigonometria,Probabilidade,Estatística,Combinatória,Equações e sistemas,Geometria analítica",
+  Física:
+    "Dinâmica,Termodinâmica,Calorimetria,Óptica,Eletricidade,Trabalho e energia",
+  Química: "Estequiometria,Soluções,Química orgânica",
+  Biologia: "Genética,Ecologia,Citologia",
+  Gramática: "Sintaxe,Concordância,Crase",
+  Literatura: "Modernismo,Romantismo",
+  "História Geral": "Antiguidade,Idade Média,Revolução Industrial",
+  "História do Brasil": "Colônia,Império,República",
+  Geografia: "Cartografia,Clima,Geopolítica",
+  Inglês: "Vocabulário,Verbos",
+  Espanhol: "Vocabulário,Verbos",
+  Redação: "Argumentação,Coesão,Repertórios",
+};
+const pages = [
+  "Início",
+  "Agenda",
+  "Registrar",
+  "Evolução",
+  "Perfil",
+  "Flashcards",
+  "Revisões",
+  "Mapa de estudos",
+  "Dificuldades",
+  "Simulados",
+  "Redações",
+  "Metas",
+  "Concentração",
+  "Convidar amigos",
+  "Provas",
+  "Histórico",
+];
+const icons = [
+  House,
+  CalendarDays,
+  Plus,
+  ChartNoAxesCombined,
+  UserRound,
+  Layers,
+  RefreshCw,
+  BookOpen,
+  TriangleAlert,
+  ClipboardList,
+  NotebookPen,
+  Target,
+  Timer,
+  Send,
+  Flag,
+  Clock3,
+];
+const names: any = {
+  2: "estudo",
+  1: "atividade",
+  5: "flashcard",
+  6: "revisão",
+  7: "conteúdo",
+  8: "dificuldade",
+  9: "simulado",
+  10: "redação",
+  11: "meta",
+  14: "prova",
+};
+const blank = { p: {}, rows: [], extra: [] };
+const get = (k: string) => {
+    try {
+      return JSON.parse(localStorage.getItem("vestly:" + k) || "null");
+    } catch {
+      return null;
+    }
+  },
+  put = (k: string, v: any) =>
+    localStorage.setItem("vestly:" + k, JSON.stringify(v));
+function file(data: any, name = "vestly.json") {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(data)], { type: "application/json" }),
+  );
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const time = (m: number) =>
+    m >= 60
+      ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
+      : m + "min",
+  pct = (v: any) => (v == null ? "—" : v + "%"),
+  br = (s: string) => s?.split("-").reverse().join("/"),
+  uniq = (a: any[]) => Array.from(new Set(a.filter(Boolean)));
+const fields: any = {
+  name: "Nome",
+  goal: "Curso ou objetivo",
+  exam: "Vestibular",
+  day: "Data da prova",
+  weekly: "Meta semanal em horas",
+  available: "Horas livres por dia",
+  weak: "Maior dificuldade",
+  sub: "Disciplina",
+  topic: "Conteúdo",
+  date: "Data",
+  min: "Minutos",
+  total: "Questões externas",
+  hit: "Acertos",
+  note: "Observações",
+  level: "Dificuldade",
+  title: "Título",
+  front: "Frente",
+  back: "Verso",
+  deck: "Baralho",
+  start: "Horário",
+  repeat: "Semanas, incluindo esta",
+  priority: "Prioridade",
+  status: "Situação",
+  grade: "Nota",
+  school: "Instituição",
+  criteria: "Critérios, notas e pesos",
+  kind: "Indicador",
+  amount: "Meta",
+  until: "Até",
+  spacing: "Intervalos em dias",
+  remind: "Aviso diário no app aberto",
+  theme: "Tema",
+  text: "Detalhes",
+  next: "Revisar em",
+};
+function F({ id, v, type = "text", opts, required = false, ...props }: any) {
+  let attr = { name: id, defaultValue: v ?? "", required, ...props };
+  return (
+    <label>
+      {fields[id] || id}
+      {opts ? (
+        <select {...attr}>
+          {opts.map((o: string) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      ) : type === "area" ? (
+        <textarea {...attr} />
+      ) : (
+        <input type={type} {...attr} />
+      )}
+    </label>
+  );
+}
+function Root() {
+  const [uid, U] = state(db ? "wait" : ""),
+    [mode, M] = state(
+      location.hash.includes("type=recovery") ? "Nova senha" : "Entrar",
+    ),
+    [msg, S] = state(""),
+    [info, I] = state(false);
+  effect(() => {
+    if (!db) return;
+    let sub = db.auth.onAuthStateChange((event, s) => {
+      if (event === "PASSWORD_RECOVERY") M("Nova senha");
+      U(s?.user.id || "");
+    });
+    return () => sub.data.subscription.unsubscribe();
+  }, []);
+  if (uid === "wait") return <center>Conectando…</center>;
+  if (uid && mode !== "Nova senha")
+    return (
+      <App
+        key={uid}
+        uid={uid}
+        exit={() => {
+          if (db) db.auth.signOut({ scope: "local" });
+          else U("");
+          S("");
+        }}
+      />
+    );
+  async function auth(e: any) {
+    e.preventDefault();
+    let { email, password }: any = Object.fromEntries(new FormData(e.target));
+    S("Aguarde…");
+    try {
+      let r =
+        mode === "Cadastrar"
+          ? await db.auth.signUp({
+              email,
+              password,
+              options: { emailRedirectTo: base },
+            })
+          : mode === "Recuperar senha"
+            ? await db.auth.resetPasswordForEmail(email, { redirectTo: base })
+            : mode === "Nova senha"
+              ? await db.auth.updateUser({ password })
+              : await db.auth.signInWithPassword({ email, password });
+      if (r.error) throw r.error;
+      S(mode === "Entrar" ? "" : "Confira seu e-mail ou entre com sua senha.");
+      M("Entrar");
+    } catch {
+      S(
+        "Confira seus dados, a confirmação do e-mail e a conexão. Tente novamente.",
+      );
+    }
+  }
+  return (
+    <div className="welcome">
+      <section>
+        <div className="cover">
+          <Mountain />
+          <div>
+            {logo}
+            <h1>
+              Seu ritmo até
+              <br />a aprovação.
+            </h1>
+            <p>
+              Planeje a semana, revise com flashcards e veja o quanto já
+              avançou.
+            </p>
+          </div>
+        </div>
+        <div className="entry">
+          {info ? (
+            <>
+              <h2>Uso e privacidade</h2>
+              <p>
+                Use para estudo pessoal. Registre só dados seus, sem informações
+                sensíveis.{" "}
+                {db
+                  ? "Seu e-mail e seus registros ficam no Supabase do responsável por esta versão."
+                  : "Os registros ficam neste navegador e podem ser vistos por quem usa este perfil."}{" "}
+                Exporte ou apague seus dados em Perfil. Compartilhar relatórios
+                é opcional. Se menor de idade, use com orientação de um
+                responsável.
+              </p>
+              <button onClick={() => I(false)}>Voltar</button>
+            </>
+          ) : (
+            <>
+              <small>{db ? "ACESSO GRATUITO" : "MODO LOCAL"}</small>
+              <h2>
+                {!db
+                  ? "Vamos começar?"
+                  : mode === "Entrar"
+                    ? "Boas-vindas"
+                    : mode}
+              </h2>
+              {db ? (
+                <form onSubmit={auth}>
+                  {mode !== "Nova senha" && (
+                    <F id="email" type="email" required />
+                  )}
+                  {mode !== "Recuperar senha" && (
+                    <F id="password" type="password" minLength={8} required />
+                  )}
+                  <button className="primary">
+                    {mode}
+                    <ArrowRight />
+                  </button>
+                  {msg}
+                  {["Entrar", "Cadastrar", "Recuperar senha"]
+                    .filter((x) => x !== mode)
+                    .map((x) => (
+                      <button
+                        type="button"
+                        key={x}
+                        onClick={() => {
+                          M(x);
+                          S("");
+                        }}
+                      >
+                        {x}
+                      </button>
+                    ))}
+                </form>
+              ) : (
+                <>
+                  <p>
+                    Seus estudos ficam neste navegador. Exporte uma cópia no
+                    Perfil antes de trocar de dispositivo ou limpar os dados.
+                  </p>
+                  <button className="primary" onClick={() => U("local")}>
+                    Abrir Vestly <ArrowRight />
+                  </button>
+                </>
+              )}
+              <button className="link" onClick={() => I(true)}>
+                Uso e privacidade
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+fields.weights = "Média automática opcional · nota/peso; nota/peso";
+fields.email = "E-mail";
+fields.password = "Senha";
+const indicators = [
+  "Horas",
+  "Questões externas",
+  "Aproveitamento (%)",
+  "Revisões",
+  "Flashcards",
+  "Redações",
+  "Simulados",
+  "Conteúdos",
+];
+function App({ uid, exit }: any) {
+  const [data, D] = state<any>(null),
+    [page, P] = state(0),
+    [edit, E] = state<any>(null),
+    [busy, B] = state(false),
+    [error, Err] = state(""),
+    [version, V] = state(0),
+    [syncFailed, SyncFailed] = state(false),
+    [menu, MenuOpen] = state(false),
+    [now, N] = state(Date.now()),
+    [timer, T] = state<any>(() => get(uid + "timer")),
+    [day, Y] = state(dateKey()),
+    [view, W] = state("Semana"),
+    [search, Q] = state(""),
+    [deck, K] = state("Todos"),
+    [face, H] = state(false),
+    [card, C] = state(""),
+    [range, R] = state(7),
+    [begin, A] = state(shift(dateKey(), -6)),
+    [end, Z] = state(dateKey()),
+    [filter, L] = state("Todas"),
+    [metric, G] = state(0),
+    [qr, QR] = state(""),
+    [dark, Dark] = state(!!get("dark")),
+    [sub, Sub] = state("Matemática"),
+    [notice, Note] = state(""),
+    [selected, Select] = state([0, 2, 4]);
+  const today = dateKey(new Date(now)),
+    open = (t: number, r: any = {}) => {
+      Sub(r.sub || "Matemática");
+      E({ t, date: today, ...r });
+      MenuOpen(false);
+    };
+  effect(() => {
+    let live = true;
+    async function load() {
+      try {
+        let r = db
+          ? await db.from("vestly").select("*").eq("owner", uid).maybeSingle()
+          : null;
+        if (r?.error) throw r.error;
+        if (!live) return;
+        let d = (db ? r.data?.payload : get(uid)) || blank;
+        D(d);
+        V(r?.data?.version || 0);
+        if (!d.p.ready) open(4);
+      } catch {
+        Err(
+          "Não foi possível carregar os dados. Verifique a conexão e a configuração do banco.",
+        );
+      }
+    }
+    load();
+    let i = setInterval(() => N(Date.now()), 1000);
+    return () => {
+      live = false;
+      clearInterval(i);
+    };
+  }, []);
+  effect(() => {
+    const client = db;
+    if (!client || !data || busy || edit) return;
+    let live = true,
+      checking = false;
+    async function check() {
+      if (checking || document.hidden || !live) return;
+      checking = true;
+      try {
+        const r = await client!
+          .from("vestly")
+          .select("version")
+          .eq("owner", uid)
+          .maybeSingle();
+        if (!live) return;
+        if (r.error || (!r.data && version)) throw Error();
+        if (r.data?.version > version) {
+          const result = await client!
+            .from("vestly")
+            .select("*")
+            .eq("owner", uid)
+            .single();
+          if (!live) return;
+          if (result.error || !result.data?.payload?.p) throw Error();
+          if (result.data.version > version) {
+            D(result.data.payload);
+            V(result.data.version);
+            Note("Estudos atualizados de outro aparelho.");
+          }
+        }
+        SyncFailed(false);
+      } catch {
+        if (live) SyncFailed(true);
+      } finally {
+        checking = false;
+      }
+    }
+    const interval = setInterval(check, 30000);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      live = false;
+      clearInterval(interval);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [version, edit, busy, data]);
+  async function save(d: any) {
+    if (busy) return false;
+    B(true);
+    Err("");
+    try {
+      if (db) {
+        if ((await db.auth.getSession()).data.session?.user.id !== uid)
+          throw Error();
+        let table = db.from("vestly"),
+          r = await (
+            version
+              ? table
+                  .update({ payload: d, version: version + 1 })
+                  .eq("owner", uid)
+                  .eq("version", version)
+              : table.insert({ owner: uid, payload: d })
+          )
+            .select("version")
+            .single();
+        if (r.error) throw r.error;
+        V(r.data.version);
+      } else put(uid, d);
+      D(d);
+      E(null);
+      return true;
+    } catch {
+      Err(
+        "Não foi possível salvar. Confira a conexão, o espaço ou alterações em outro dispositivo. Copie suas alterações antes de recarregar.",
+      );
+      return false;
+    } finally {
+      B(false);
+    }
+  }
+  effect(() => {
+    if (!notice) return;
+    let i = setTimeout(() => Note(""), 3200);
+    return () => clearTimeout(i);
+  }, [notice]);
+  effect(() => {
+    if (
+      !data?.p.remind ||
+      new Date(now).toTimeString().slice(0, 5) !== data.p.remind ||
+      get(uid + "warn") === today
+    )
+      return;
+    put(uid + "warn", today);
+    let a = data.rows.filter((x: any) => x.date <= today);
+    let text = [
+      data.p.agenda &&
+        a.filter((x: any) => x.t === 1 && !x.done).length + " atividades",
+      data.p.revs && a.filter((x: any) => x.t === 6).length + " revisões",
+      data.p.cards && a.filter((x: any) => x.t === 5).length + " cartões",
+      data.p.report && "Confira seu progresso em Evolução",
+      data.p.exams && "Confira suas próximas provas",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (text) {
+      Note(text);
+      if ("Notification" in window && Notification.permission === "granted")
+        try {
+          new Notification("Vestly", { body: text });
+        } catch {}
+    }
+  }, [now, data]);
+  if (!data)
+    return (
+      <center>
+        {error || "Abrindo…"}
+        <button onClick={exit}>Sair</button>
+      </center>
+    );
+  let { p, rows, extra } = data,
+    subs = uniq([...Object.keys(subjects), ...extra]),
+    all = (t: number) => rows.filter((r: any) => r.t === t),
+    plan = all(1),
+    sessions = all(2),
+    cards = all(5),
+    reviews = all(6),
+    hist = all(16),
+    tests = all(9),
+    essays = all(10),
+    due = cards.filter((r: any) => r.date <= today),
+    pending = reviews.filter((r: any) => r.date <= today),
+    week = shift(today, -((new Date(now).getDay() + 6) % 7)),
+    activities = plan
+      .filter((r: any) => r.date === today)
+      .sort((a: any, b: any) => a.start.localeCompare(b.start));
+  let elapsed = timer ? timer.ms + (timer.from ? now - timer.from : 0) : 0,
+    sec = Math.max(
+      0,
+      Math.floor(
+        (timer?.limit ? timer.limit * 60000 - elapsed : elapsed) / 1000,
+      ),
+    ),
+    done = timer?.limit > 0 && !sec;
+  function tick(o: any) {
+    put(uid + "timer", o);
+    T(o);
+  }
+  function go(i: number) {
+    MenuOpen(false);
+    Note("");
+    if (i === 2) return open(2);
+    P(i);
+    window.scrollTo(0, 0);
+    if (i === 13 && location.protocol !== "file:")
+      QRCode.toDataURL(base).then(QR);
+  }
+  function update(r: any) {
+    return save({
+      ...data,
+      rows: rows.map((a: any) => (a.id === r.id ? r : a)),
+    });
+  }
+  function remove(r: any) {
+    if (confirm("Excluir este registro?"))
+      save({ ...data, rows: rows.filter((a: any) => a.id !== r.id) });
+  }
+  function values(a: string, b: string, s = "Todas") {
+    let within = (r: any) =>
+        r.date >= a && r.date <= b && (s === "Todas" || r.sub === s),
+      list = sessions.filter(within),
+      m = score(list),
+      h = hist.filter(within);
+    return [
+      m.min / 60,
+      m.total,
+      m.rate,
+      h.filter((x: any) => x.kind === 6).length,
+      h.filter((x: any) => x.kind === 5).length,
+      essays.filter(within).length,
+      tests.filter(within).length,
+      uniq(list.map((x: any) => x.topic)).length,
+    ];
+  }
+  let stats = score(
+      sessions.filter((r: any) => r.date >= week && r.date <= today),
+    ),
+    goal = 60 * (+p.weekly || 0);
+  let exams = all(14)
+      .concat(p.day ? [{ date: p.day, title: p.exam || "Prova" }] : [])
+      .filter((x: any) => x.date >= today)
+      .sort((a: any, b: any) => a.date.localeCompare(b.date)),
+    exam = exams[0];
+  let focus = activities.find((a: any) => !a.done);
+  let intervals = (p.spacing || "1,3,7,15,30").split(",").map(Number);
+  async function submit(e: any) {
+    e.preventDefault();
+    let form = e.target,
+      f: any = Object.fromEntries(new FormData(form)),
+      { t } = edit;
+    if (t === 11 && f.until < f.date)
+      return alert("Confira o período da meta.");
+    if (t === 4) {
+      let a = f.spacing.split(",").map(Number);
+      if (
+        a.some(
+          (v: number, i: number) =>
+            !Number.isInteger(v) || v < 1 || v > 3650 || (i && v <= a[i - 1]),
+        )
+      )
+        return alert("Use dias crescentes separados por vírgula, de 1 a 3650.");
+      return save({ ...data, p: { ...f, ready: true } });
+    }
+    if (+f.hit > +f.total || (+f.total && !f.hit))
+      return alert("Informe os acertos entre zero e o total.");
+    let image = edit.image;
+    if (f.photo?.size) {
+      if (
+        !["image/png", "image/jpeg", "image/webp"].includes(f.photo.type) ||
+        f.photo.size > 350000
+      )
+        return alert("Use uma imagem PNG, JPG ou WebP até 350 KB.");
+      image = await new Promise((res) => {
+        let reader = new FileReader();
+        reader.onload = () => res(reader.result);
+        reader.readAsDataURL(f.photo);
+      });
+    }
+    delete f.photo;
+    let r = {
+        ...edit,
+        ...f,
+        image: f.clear ? "" : image,
+        id: edit.id || crypto.randomUUID(),
+      },
+      add = [r];
+    if (t === 8) delete r.next;
+    if (!edit.id && t === 1)
+      for (let i = 1; i < +f.repeat; i++)
+        add.push({ ...r, id: crypto.randomUUID(), date: shift(f.date, i * 7) });
+    if (t === 9 && f.weights) {
+      let w = f.weights
+        .split(";")
+        .map((x: string) => x.trim().split("/").map(Number));
+      if (
+        w.some(
+          (a: number[]) =>
+            a.length !== 2 ||
+            !a.every(Number.isFinite) ||
+            a[1] <= 0 ||
+            a[0] < 0,
+        )
+      )
+        return alert("Use nota/peso separados por ponto e vírgula.");
+      r.grade = (
+        w.reduce((v: number, a: number[]) => v + a[0] * a[1], 0) /
+        w.reduce((v: number, a: number[]) => v + a[1], 0)
+      ).toFixed(2);
+    }
+    if (t === 2 && f.review)
+      add.push({
+        t: 6,
+        id: crypto.randomUUID(),
+        sub: f.sub,
+        topic: f.topic,
+        date: shift(f.date, intervals[0]),
+        index: 0,
+      });
+    if (t === 8 && f.next)
+      add.push({
+        t: 6,
+        id: crypto.randomUUID(),
+        sub: f.sub,
+        topic: f.topic,
+        date: f.next,
+      });
+    if (
+      await save({
+        ...data,
+        rows: [...add, ...rows.filter((x: any) => x.id !== r.id)],
+      })
+    ) {
+      if (edit.running) tick(null);
+      if (t === 2) {
+        go(15);
+        Note("Estudo salvo. Seu histórico está atualizado.");
+      }
+      if (t === 5) {
+        K("Todos");
+        Q("");
+        go(5);
+      }
+    }
+  }
+  async function grade(r: any, g: number) {
+    let idx =
+      g === 0
+        ? 0
+        : g === 1
+          ? Math.max(0, (r.index || 0) - 1)
+          : Math.min(intervals.length - 1, (r.index || 0) + (g === 3 ? 2 : 1));
+    let n = r.t === 5 ? interval(+r.gap || 0, g) : g === 0 ? 1 : intervals[idx];
+    let log = {
+      id: crypto.randomUUID(),
+      t: 16,
+      kind: r.t,
+      ref: r.id,
+      date: today,
+      sub: r.sub,
+      topic: r.topic,
+      grade: g,
+    };
+    if (
+      await save({
+        ...data,
+        rows: [
+          log,
+          ...rows.map((x: any) =>
+            x.id === r.id
+              ? { ...r, index: idx, date: shift(today, n), gap: n, last: g }
+              : x,
+          ),
+        ],
+      })
+    ) {
+      C("");
+      H(false);
+      Note("Próxima revisão em " + br(shift(today, n)));
+    }
+  }
+  function modal() {
+    let r = edit,
+      t = r.t,
+      f = (id: string, v = "", required = false, props = {}) => (
+        <F {...{ id, v: r[id] ?? v, required, ...props }} />
+      ),
+      num = (
+        id: string,
+        v = "",
+        min = 0,
+        req = false,
+        step = 1,
+        max = 100000,
+      ) => f(id, v, req, { type: "number", min, max, step }),
+      sel = (id: string, opts: any[]) => f(id, opts[0], true, { opts });
+    return (
+      <div className="veil">
+        <section className="popup" role="dialog" aria-modal="true">
+          <header>
+            <h2>
+              {t === 4
+                ? "Seu plano de estudos"
+                : (r.id ? "Editar " : "Registrar ") + names[t]}
+            </h2>
+            <button
+              aria-label="Fechar"
+              onClick={() => {
+                if (t === 4 && !p.ready) save({ ...data, p: { ready: true } });
+                else E(null);
+              }}
+            >
+              <X />
+            </button>
+          </header>
+          <form onSubmit={submit}>
+            {t === 4 ? (
+              <>
+                {f("name", "", false, {
+                  placeholder: "Como quer ser chamado?",
+                })}
+                {f("goal", "", false, { placeholder: "Ex. Medicina" })}
+                <div className="two">
+                  {f("exam")}
+                  {f("day", "", false, { type: "date" })}
+                  {num("weekly", "", 0, false, 0.5, 168)}
+                  {num("available", "", 0, false, 0.5, 24)}
+                </div>
+                {f("weak")}
+                {f("spacing", "1,3,7,15,30", true)}
+                {f("remind", "", false, { type: "time" })}
+                <div className="line">
+                  {Object.entries({
+                    agenda: "Agenda",
+                    revs: "Revisões",
+                    cards: "Cartões",
+                    report: "Relatório",
+                    exams: "Provas",
+                  }).map(([id, x]) => (
+                    <label key={id}>
+                      <input
+                        type="checkbox"
+                        name={id}
+                        defaultChecked={r.ready ? !!r[id] : true}
+                      />
+                      {x}
+                    </label>
+                  ))}
+                </div>
+                {"Notification" in window && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      Notification.requestPermission().then((x) =>
+                        alert(
+                          x === "granted"
+                            ? "Avisos permitidos enquanto o app estiver aberto."
+                            : "Sem permissão.",
+                        ),
+                      )
+                    }
+                  >
+                    Permitir alertas do navegador
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                {[1, 2, 5, 6, 7, 8].includes(t) && (
+                  <>
+                    <F
+                      id="sub"
+                      opts={subs}
+                      v={sub}
+                      onChange={(e: any) => Sub(e.target.value)}
+                    />
+                    {f("topic", "", true, {
+                      list: "topics",
+                      placeholder: "Digite ou selecione",
+                    })}
+                    <datalist id="topics">
+                      {uniq([
+                        ...(subjects[sub] || "").split(","),
+                        ...rows
+                          .filter((x: any) => x.sub === sub)
+                          .map((x: any) => x.topic),
+                      ]).map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </datalist>
+                  </>
+                )}
+                {[9, 10, 14].includes(t) &&
+                  f("title", "", true, {
+                    placeholder: t === 10 ? "Tema da redação" : "Nome da prova",
+                  })}
+                {t !== 7 &&
+                  f("date", today, true, {
+                    type: "date",
+                    max: [2, 9, 10].includes(t) ? today : undefined,
+                  })}
+                {t === 1 && (
+                  <>
+                    {f("start", "08:00", true, { type: "time" })}
+                    {sel("priority", ["Normal", "Alta", "Baixa"])}
+                    {!r.id && num("repeat", "1", 1, true, 1, 52)}
+                  </>
+                )}
+                {[1, 2, 9].includes(t) && num("min", "", 1, true, 1, 1440)}
+                {[2, 9].includes(t) && (
+                  <div className="two">
+                    {num("total", "", 0, t === 9)}
+                    {num("hit")}
+                  </div>
+                )}
+                {t === 2 && (
+                  <>
+                    {sel("level", [
+                      "Não avaliada",
+                      "Fácil",
+                      "Média",
+                      "Difícil",
+                    ])}
+                    {!r.id && (
+                      <label>
+                        <input type="checkbox" name="review" /> Agendar revisões
+                        espaçadas
+                      </label>
+                    )}
+                  </>
+                )}
+                {t === 5 && (
+                  <>
+                    {f("deck", "Geral", true)}
+                    {f("front", "", true, { type: "area" })}
+                    {f("back", "", true, { type: "area" })}
+                    <p>Para fórmulas, use LaTeX entre $ e $.</p>
+                  </>
+                )}
+                {[5, 10].includes(t) && (
+                  <>
+                    <label>
+                      Imagem até 350 KB
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        name="photo"
+                      />
+                    </label>
+                    {r.image && (
+                      <label>
+                        <input type="checkbox" name="clear" /> Remover imagem
+                      </label>
+                    )}
+                  </>
+                )}
+                {t === 7 &&
+                  sel("status", [
+                    "Não iniciado",
+                    "Em estudo",
+                    "Em desenvolvimento",
+                    "Em consolidação",
+                    "Consolidado",
+                    "Precisa de revisão",
+                  ])}
+                {t === 8 && (
+                  <>
+                    {sel("level", [
+                      "Conhecimento",
+                      "Cálculo",
+                      "Interpretação",
+                      "Distração",
+                      "Esquecimento",
+                      "Aplicação",
+                      "Tempo",
+                      "Atenção ao comando",
+                    ])}
+                    {sel("status", ["Em aberto", "Superada"])}
+                    {f("next", "", false, { type: "date" })}
+                  </>
+                )}
+                {[9, 10].includes(t) && (
+                  <>
+                    {t === 9 && f("school")}
+                    {f("exam")}
+                    {num("grade", "", 0, t === 10, 0.01)}
+                    {t === 9 &&
+                      f("weights", "", false, {
+                        placeholder: "Ex. 700/2; 800/1",
+                      })}
+                    <div className="line">
+                      {["ENEM", "UFRR"].map((x) => (
+                        <button
+                          key={x}
+                          type="button"
+                          onClick={(e) => {
+                            let a = e.currentTarget.form!;
+                            let box = a.elements.namedItem(
+                              "criteria",
+                            ) as HTMLTextAreaElement;
+                            if (!box.value || confirm("Substituir critérios?"))
+                              box.value = (
+                                t === 9
+                                  ? x === "ENEM"
+                                    ? "Linguagens,Humanas,Natureza,Matemática,Redação"
+                                    : "Disciplina / nota / peso"
+                                  : x === "ENEM"
+                                    ? "C1,C2,C3,C4,C5"
+                                    : "Estrutura,Ortografia,Sintaxe,Coesão,Conteúdo"
+                              )
+                                .split(",")
+                                .map((x) => x + " — ")
+                                .join("\n");
+                          }}
+                        >
+                          Modelo {x}
+                        </button>
+                      ))}
+                    </div>
+                    {f("criteria", "", false, { type: "area" })}
+                  </>
+                )}
+                {t === 11 && (
+                  <>
+                    {sel("kind", indicators)}
+                    {num("amount", "", 0.01, true, 0.01)}
+                    {f("until", shift(today, 6), true, {
+                      type: "date",
+                      min: undefined,
+                    })}
+                  </>
+                )}
+                {![5, 11].includes(t) && f("note", "", false, { type: "area" })}
+              </>
+            )}
+            <button className="primary" disabled={busy}>
+              Salvar
+            </button>
+            {t === 4 && !p.ready && (
+              <button
+                type="button"
+                onClick={() => save({ ...data, p: { ready: true } })}
+              >
+                Configurar depois
+              </button>
+            )}
+          </form>
+        </section>
+      </div>
+    );
+  }
+  function list(a: any[], empty = "Nenhum registro por aqui.") {
+    return a.length ? (
+      a.map((r) => (
+        <article key={r.id} className="item">
+          {r.t === 1 && (
+            <button
+              aria-label="Concluir"
+              className={"check " + (r.done ? "checked" : "")}
+              onClick={() => update({ ...r, done: !r.done })}
+            >
+              {r.done && <Check />}
+            </button>
+          )}
+          <div className="grow">
+            <small>
+              {[br(r.date), r.start, r.priority, r.sub, r.deck]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+            <h3 className={r.done ? "strike" : ""}>
+              {r.front || r.title || r.topic || r.kind}
+            </h3>
+            <p>
+              {[
+                r.min && time(+r.min),
+                +r.total > 0 &&
+                  r.hit + "/" + r.total + " · " + pct(score([r]).rate),
+                r.grade && "Nota " + r.grade,
+                r.school,
+                r.exam,
+                r.status,
+                r.level,
+                r.criteria,
+                r.note,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {r.t === 11 && (
+              <>
+                {br(r.until)} ·{" "}
+                {
+                  +(
+                    values(r.date, r.until)[indicators.indexOf(r.kind)] || 0
+                  ).toFixed(2)
+                }{" "}
+                / {r.amount}
+                <progress
+                  max={r.amount}
+                  value={
+                    values(r.date, r.until)[indicators.indexOf(r.kind)] || 0
+                  }
+                />
+              </>
+            )}
+            {r.image && r.t === 10 && <img src={r.image} />}
+            {r.t === 6 && (
+              <div className="line">
+                {["Esqueci", "Parcial", "Com esforço", "Dominei"].map(
+                  (x, i) => (
+                    <button key={x} onClick={() => grade(r, i)}>
+                      {x}
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+            {r.t === 5 && (
+              <button onClick={() => update({ ...r, fav: !r.fav })}>
+                {r.fav ? "★ Favorito" : "☆ Favoritar"}
+              </button>
+            )}
+            {r.t === 5 && (
+              <button
+                onClick={() => {
+                  C(r.id);
+                  H(false);
+                  window.scrollTo(0, 0);
+                }}
+              >
+                Revisar
+              </button>
+            )}
+            {r.t === 8 && (
+              <button
+                onClick={() =>
+                  open(5, {
+                    front: r.topic,
+                    back: r.note,
+                    sub: r.sub,
+                    topic: r.topic,
+                  })
+                }
+              >
+                Criar flashcard
+              </button>
+            )}
+          </div>
+          <button aria-label="Editar" onClick={() => open(r.t, r)}>
+            <Pencil />
+          </button>
+          <button aria-label="Excluir" onClick={() => remove(r)}>
+            <Trash2 />
+          </button>
+        </article>
+      ))
+    ) : (
+      <p className="empty">{empty}</p>
+    );
+  }
+  function chart(a: any[], title: string) {
+    return (
+      <section>
+        <h3>{title}</h3>
+        <div className="plot">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={a} margin={{ top: 15, left: -20, right: 16 }}>
+              <CartesianGrid
+                vertical={false}
+                strokeDasharray="4 5"
+                stroke="#9ab4cf55"
+              />
+              <XAxis
+                dataKey="day"
+                tickLine={false}
+                axisLine={false}
+                minTickGap={20}
+              />
+              <YAxis axisLine={false} tickLine={false} domain={[0, "auto"]} />
+              <Tooltip
+                contentStyle={{
+                  background: "#142b4a",
+                  color: "white",
+                  borderRadius: 12,
+                }}
+                itemStyle={{ color: "white" }}
+              />
+              <Area
+                name={title}
+                type="monotone"
+                dataKey="v"
+                stroke="#528bc7"
+                strokeWidth={3}
+                fill="#92bdf655"
+                dot={{ r: 3, fill: "#6c9bd2" }}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+    );
+  }
+  function metrics(v: any[], labels: string[], ix: number[]) {
+    return (
+      <div className="metrics">
+        {v.map((x, i) => {
+          let Icon = icons[ix[i]];
+          return (
+            <section key={i}>
+              <Icon />
+              <p>{labels[i]}</p>
+              <b>{x}</b>
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
+  function home() {
+    return (
+      <>
+        <div className="hero">
+          <Mountain />
+          <div>
+            <small>
+              {exam
+                ? exam.title +
+                  " · " +
+                  Math.round(
+                    (Date.parse(exam.date) - Date.parse(today)) / 86400000,
+                  ) +
+                  " dias"
+                : "SUA JORNADA"}
+            </small>
+            <h2>{p.goal || "Seu ritmo até a aprovação"}</h2>
+            <p>
+              {goal
+                ? time(stats.min) + " de " + time(goal) + " nesta semana"
+                : "Meta semanal em aberto"}
+            </p>
+            {goal > 0 && <progress max={goal} value={stats.min} />}
+            <button onClick={() => open(2)}>
+              <Plus /> Registrar estudo
+            </button>
+          </div>
+        </div>
+        <header>
+          <h2>Esta semana</h2>
+          <button onClick={() => go(3)}>
+            Ver evolução <ArrowRight />
+          </button>
+        </header>
+        {metrics(
+          [
+            time(stats.min),
+            stats.total,
+            pct(stats.rate),
+            values(week, today)[4],
+          ],
+          [
+            "Tempo estudado",
+            "Questões externas",
+            "Aproveitamento",
+            "Cartões revisados",
+          ],
+          [15, 9, 3, 5],
+        )}
+        <div className="two">
+          <section>
+            <header>
+              <h3>Agenda de hoje</h3>
+              <button aria-label="Criar atividade" onClick={() => open(1)}>
+                <Plus />
+              </button>
+            </header>
+            {list(
+              activities,
+              "Dia livre. Use o + para planejar uma atividade.",
+            )}
+          </section>
+          <section>
+            <h3>Próximo passo</h3>
+            <p>
+              {pending.length
+                ? "Revise " + pending[0].topic
+                : due.length
+                  ? "Comece pelos cartões de hoje."
+                  : focus
+                    ? "Estude " + focus.topic
+                    : p.weak
+                      ? "Reserve um tempo para " + p.weak + "."
+                      : "Escolha um conteúdo para estudar."}
+            </p>
+            {[6, 5, 12].map((i, j) => {
+              let Icon = icons[i];
+              return (
+                <button key={i} className="wide" onClick={() => go(i)}>
+                  <Icon />
+                  {pages[i]}
+                  <span className="grow" />
+                  {[pending.length, due.length, timer ? "Em curso" : ""][j]}
+                  <ChevronRight />
+                </button>
+              );
+            })}
+          </section>
+        </div>
+        {chart(
+          Array.from({ length: 7 }, (_, i) => {
+            let d = shift(today, i - 6);
+            return {
+              day: br(d).slice(0, 5),
+              v: score(sessions.filter((x: any) => x.date === d)).min,
+            };
+          }),
+          "Minutos nos últimos 7 dias",
+        )}
+      </>
+    );
+  }
+  function agenda() {
+    let a =
+        view === "Dia"
+          ? day
+          : view === "Semana"
+            ? shift(day, -((new Date(day + "T12:00").getDay() + 6) % 7))
+            : day.slice(0, 8) + "01",
+      n =
+        view === "Dia"
+          ? 1
+          : view === "Semana"
+            ? 7
+            : new Date(+day.slice(0, 4), +day.slice(5, 7), 0).getDate(),
+      b = shift(a, n - 1),
+      rangePlan = plan.filter((x: any) => x.date >= a && x.date <= b);
+    return (
+      <>
+        <section>
+          <div className="line">
+            {["Dia", "Semana", "Mês"].map((x) => (
+              <button
+                key={x}
+                className={view === x ? "primary" : ""}
+                onClick={() => W(x)}
+              >
+                {x}
+              </button>
+            ))}
+            <button onClick={() => Y(today)}>Hoje</button>
+          </div>
+          <header>
+            <button aria-label="Anterior" onClick={() => Y(shift(a, -1))}>
+              <ChevronLeft />
+            </button>
+            <input
+              type="date"
+              value={day}
+              onChange={(e) => e.target.value && Y(e.target.value)}
+            />
+            <button aria-label="Seguinte" onClick={() => Y(shift(b, 1))}>
+              <ChevronRight />
+            </button>
+          </header>
+          <p>
+            {time(score(rangePlan).min)} planejados ·{" "}
+            {time(
+              score(sessions.filter((x: any) => x.date >= a && x.date <= b))
+                .min,
+            )}{" "}
+            de estudo registrado
+          </p>
+          {n === 7 && rangePlan.length > 0 && (
+            <button
+              onClick={() =>
+                confirm("Copiar para a próxima semana?") &&
+                save({
+                  ...data,
+                  rows: [
+                    ...rows,
+                    ...rangePlan.map((r: any) => ({
+                      ...r,
+                      done: false,
+                      id: crypto.randomUUID(),
+                      date: shift(r.date, 7),
+                    })),
+                  ],
+                })
+              }
+            >
+              Duplicar semana
+            </button>
+          )}
+        </section>
+        {Array.from({ length: n }, (_, i) => {
+          let d = shift(a, i),
+            x = rangePlan.filter((x: any) => x.date === d),
+            y = [...cards, ...reviews].filter((r) => r.date === d);
+          return (
+            <section key={i}>
+              <header>
+                <h3>
+                  {new Date(d + "T12:00").toLocaleDateString("pt-BR", {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </h3>
+                <button onClick={() => open(1, { date: d })}>
+                  <Plus />
+                </button>
+              </header>
+              {exams
+                .filter((x: any) => x.date === d)
+                .map((x: any, i: number) => (
+                  <b key={i}>{x.title}</b>
+                ))}
+              {y.length > 0 && <p>{y.length} revisões e cartões</p>}
+              {x.length ? list(x) : <p>Descanso ou horário livre</p>}
+            </section>
+          );
+        })}
+      </>
+    );
+  }
+  async function shareCard(lines: string[]) {
+    let canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 1200;
+    let c = canvas.getContext("2d")!;
+    c.fillStyle = "#142b4a";
+    c.fillRect(0, 0, 1080, 1200);
+    c.fillStyle = "#a8cef9";
+    c.font = "bold 68px sans-serif";
+    c.fillText("vestly.", 75, 125);
+    c.font = "bold 54px sans-serif";
+    c.fillStyle = "white";
+    c.fillText("Minha evolução", 75, 240);
+    c.font = "38px sans-serif";
+    lines.forEach((x, i) => c.fillText(x, 75, 335 + i * 84, 935));
+    c.fillStyle = "#a8cef9";
+    c.fillText("Seu ritmo até a aprovação.", 75, 1125);
+    let a = document.createElement("a");
+    a.href = canvas.toDataURL();
+    a.download = "Vestly-progresso.png";
+    a.click();
+  }
+  function report() {
+    let b = range ? today : end,
+      a = range ? shift(b, 1 - range) : begin,
+      n = Math.max(1, 1 + (Date.parse(b) - Date.parse(a)) / 86400000),
+      v = values(a, b, filter),
+      old = values(shift(a, -n), shift(a, -1), filter),
+      s = sessions.filter(
+        (x: any) =>
+          x.date >= a &&
+          x.date <= b &&
+          (filter === "Todas" || x.sub === filter),
+      ),
+      step = Math.ceil(n / 32);
+    let points = Array.from({ length: Math.ceil(n / step) }, (_, i) => {
+      let d = shift(a, i * step),
+        e = shift(d, step - 1);
+      return {
+        day: br(d).slice(0, 5),
+        v: values(d, e > b ? b : e, filter)[metric],
+      };
+    });
+    let previous = score(
+      sessions.filter(
+        (x: any) =>
+          x.date >= shift(a, -n) &&
+          x.date < a &&
+          (filter === "Todas" || x.sub === filter),
+      ),
+    );
+    let breakdown = uniq(s.map((x: any) => x.sub))
+        .map((sub) => ({ sub, ...score(s.filter((x: any) => x.sub === sub)) }))
+        .sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101)),
+      weak = breakdown.find((x) => x.total >= 10),
+      delta = v[2] != null && old[2] != null ? v[2] - old[2] : null;
+    return (
+      <>
+        <section>
+          <div className="line">
+            {[1, 7, 30, 90, 365, 0].map((x) => (
+              <button
+                key={x}
+                className={range === x ? "primary" : ""}
+                onClick={() => R(x)}
+              >
+                {x ? x + "d" : "Período"}
+              </button>
+            ))}
+            <select value={filter} onChange={(e) => L(e.target.value)}>
+              {["Todas", ...subs].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </div>
+          {!range && (
+            <div className="two">
+              <input
+                type="date"
+                value={begin}
+                max={end}
+                onChange={(e) =>
+                  e.target.value && e.target.value <= end && A(e.target.value)
+                }
+              />
+              <input
+                value={end}
+                min={begin}
+                max={today}
+                type="date"
+                onChange={(e) => e.target.value >= begin && Z(e.target.value)}
+              />
+            </div>
+          )}
+          <p>
+            {br(a)} a {br(b)} · {uniq(s.map((x: any) => x.date)).length} dias de
+            estudo
+          </p>
+        </section>
+        {metrics(
+          [time(score(s).min), v[1], pct(v[2]), v[3] + v[4]],
+          ["Tempo", "Questões", "Acertos", "Revisões e cartões"],
+          [15, 9, 3, 6],
+        )}
+        <section>
+          <h3>Retrospectiva</h3>
+          <p>
+            Período anterior · {time(previous.min)} · {previous.total} questões
+            · {pct(previous.rate)}
+          </p>
+          <p>
+            {delta == null
+              ? "Registre acertos em dois períodos para acompanhar a variação."
+              : (delta > 0 ? "+" : "") +
+                delta +
+                " pontos percentuais em relação ao período anterior."}
+          </p>
+          <p>
+            {weak
+              ? "Menor aproveitamento entre disciplinas com 10 ou mais questões: " +
+                weak.sub +
+                ". Revise os conteúdos com mais erros."
+              : "Registre pelo menos 10 questões em uma disciplina para receber uma sugestão."}
+          </p>
+          {breakdown.map((x) => (
+            <div key={x.sub} className="item">
+              <b className="grow">{x.sub}</b>
+              {time(x.min)} · {pct(x.rate)}
+            </div>
+          ))}
+          <p>
+            {v[7]} conteúdos · {v[4]} flashcards · {v[5]} redações · {v[6]}{" "}
+            simulados
+          </p>
+          <button
+            onClick={() =>
+              file(
+                {
+                  de: a,
+                  ate: b,
+                  disciplina: filter,
+                  indicadores: Object.fromEntries(
+                    indicators.map((x, i) => [x, v[i]]),
+                  ),
+                  breakdown,
+                },
+                "relatorio.json",
+              )
+            }
+          >
+            <Download /> Exportar relatório
+          </button>
+        </section>
+        <select value={metric} onChange={(e) => G(+e.target.value)}>
+          {indicators.map((x, i) => (
+            <option key={x} value={i}>
+              {x}
+            </option>
+          ))}
+        </select>
+        {chart(points, indicators[metric] + " por " + step + " dia(s)")}
+        <section>
+          <h3>Compartilhar progresso</h3>
+          <div className="line">
+            {indicators.map((x, i) => (
+              <label key={i}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(i)}
+                  onChange={() =>
+                    Select(
+                      selected.includes(i)
+                        ? selected.filter((j) => j !== i)
+                        : [...selected, i],
+                    )
+                  }
+                />{" "}
+                {x}
+              </label>
+            ))}
+          </div>
+          <button
+            onClick={() =>
+              share(
+                "Minha evolução no Vestly · " +
+                  br(a) +
+                  " a " +
+                  br(b) +
+                  "\n" +
+                  selected
+                    .map(
+                      (i) =>
+                        indicators[i] +
+                        " — " +
+                        (v[i] == null ? "—" : +v[i]!.toFixed(2)),
+                    )
+                    .join("\n"),
+              )
+            }
+          >
+            <Share2 /> Compartilhar resumo
+          </button>
+          <button
+            onClick={() =>
+              shareCard([
+                br(a) + " a " + br(b),
+                ...selected.map(
+                  (i) =>
+                    indicators[i] +
+                    " — " +
+                    (v[i] == null ? "—" : +v[i]!.toFixed(2)),
+                ),
+              ])
+            }
+          >
+            <Download /> Baixar cartão
+          </button>
+        </section>
+      </>
+    );
+  }
+  async function share(text: string, copy = false) {
+    try {
+      if (!copy && navigator.share) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(text);
+        Note("Copiado!");
+      }
+    } catch (e: any) {
+      if (e.name !== "AbortError") prompt("Copie o texto", text);
+    }
+  }
+  function flash() {
+    let chosen = cards.find((x: any) => x.id === card),
+      items = cards.filter(
+        (x: any) =>
+          (deck === "Todos" ||
+            (deck === "Favoritos" && x.fav) ||
+            (deck === "Difíceis" && x.last < 2) ||
+            x.deck === deck) &&
+          [x.front, x.back, x.topic, x.sub]
+            .join(" ")
+            .toLowerCase()
+            .includes(search.toLowerCase()),
+      ),
+      logs = hist.filter((x: any) => x.kind === 5);
+    return (
+      <>
+        {chosen ? (
+          <section>
+            <header>
+              <small>
+                {chosen.sub} · {chosen.topic}
+              </small>
+              <button onClick={() => C("")}>
+                <X />
+              </button>
+            </header>
+            <button className="flip" onClick={() => H(!face)}>
+              <small>{face ? "VERSO" : "FRENTE"}</small>
+              <div>
+                {(face ? chosen.back : chosen.front)
+                  .split("$")
+                  .map((s: string, i: number) =>
+                    i % 2 ? (
+                      <span
+                        key={i}
+                        dangerouslySetInnerHTML={{
+                          __html: katex.renderToString(s, {
+                            throwOnError: false,
+                            trust: false,
+                          }),
+                        }}
+                      />
+                    ) : (
+                      s
+                    ),
+                  )}
+              </div>
+              {chosen.image && !face && <img src={chosen.image} />}
+              <small>Toque para virar</small>
+            </button>
+            {face && (
+              <div className="line">
+                {["Errei", "Difícil", "Bom", "Fácil"].map((x, i) => (
+                  <button key={x} onClick={() => grade(chosen, i)}>
+                    {x} · {interval(chosen.gap || 0, i)}d
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
+          <section>
+            <h2>{due.length} para revisar</h2>
+            <p>
+              {cards.length} cartões · {logs.length} avaliações ·{" "}
+              {logs.length
+                ? pct(
+                    Math.round(
+                      (100 * logs.filter((x: any) => x.grade >= 2).length) /
+                        logs.length,
+                    ),
+                  )
+                : "—"}{" "}
+              de respostas boas ou fáceis
+            </p>
+            {items.some((x: any) => x.date <= today) && (
+              <button
+                className="primary"
+                onClick={() => {
+                  C(items.find((x: any) => x.date <= today).id);
+                  H(false);
+                }}
+              >
+                Começar revisão <ArrowRight />
+              </button>
+            )}
+          </section>
+        )}
+        <section>
+          <div className="two">
+            <input
+              placeholder="Buscar cartões"
+              value={search}
+              onChange={(e) => Q(e.target.value)}
+            />
+            <select value={deck} onChange={(e) => K(e.target.value)}>
+              {uniq([
+                "Todos",
+                "Favoritos",
+                "Difíceis",
+                ...cards.map((x: any) => x.deck),
+              ]).map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </div>
+          {list(items, "Crie um flashcard ou altere os filtros.")}
+        </section>
+      </>
+    );
+  }
+  function profile() {
+    return (
+      <>
+        <section>
+          <h2>{p.name || "Estudante"}</h2>
+          <p>
+            {p.goal} · {db ? "Conta online" : "Somente neste navegador"}
+          </p>
+          <button onClick={() => open(4, p)}>
+            <Pencil /> Editar perfil e revisões
+          </button>
+          <button
+            onClick={() => {
+              put("dark", !dark);
+              Dark(!dark);
+            }}
+          >
+            {dark ? <Sun /> : <Moon />} Tema {dark ? "claro" : "escuro"}
+          </button>
+          <button onClick={() => go(13)}>
+            <Send /> Convidar amigos
+          </button>
+          <button onClick={() => go(14)}>
+            <Flag /> Datas de provas
+          </button>
+          <button
+            onClick={() => {
+              let s = prompt("Nome da disciplina")?.trim();
+              if (s && !subs.includes(s) && !(s in subjects))
+                save({ ...data, extra: [...extra, s] });
+            }}
+          >
+            Adicionar disciplina
+          </button>
+        </section>
+        <section>
+          <h3>Meus dados</h3>
+          <p>
+            Guarde sua cópia em um lugar privado. A importação substitui todos
+            os registros atuais.
+          </p>
+          <button onClick={() => file(data)}>
+            <Download /> Exportar cópia
+          </button>
+          <label>
+            Importar cópia pessoal
+            <input
+              type="file"
+              accept=".json"
+              onChange={async (e) => {
+                try {
+                  let f = e.target.files?.[0];
+                  if (!f) return;
+                  let d = JSON.parse(await f.text());
+                  if (
+                    !d.p?.ready ||
+                    !Array.isArray(d.rows) ||
+                    !Array.isArray(d.extra) ||
+                    d.extra.some((x: any) => typeof x !== "string") ||
+                    [d.p, ...d.rows].some((x: any) =>
+                      Object.values(x).some(
+                        (v) =>
+                          v != null &&
+                          !["string", "number", "boolean"].includes(typeof v),
+                      ),
+                    ) ||
+                    d.rows.some(
+                      (x: any) =>
+                        !x.id ||
+                        typeof x.t !== "number" ||
+                        (x.image &&
+                          !/^data:image\/(webp|png|jpeg);base64,/.test(
+                            x.image,
+                          )),
+                    )
+                  )
+                    throw Error();
+                  if (confirm("Substituir seus dados pela cópia?")) save(d);
+                } catch {
+                  alert("Cópia inválida");
+                }
+              }}
+            />
+          </label>
+        </section>
+        <section>
+          {db && (
+            <>
+              <h3>Cópia privada no Supabase Storage</h3>
+              <p>Uma cópia opcional por conta. Substitui a anterior.</p>
+              <button
+                onClick={async () => {
+                  let r = await db.storage.from("vestly-backups").upload(
+                    uid + "/copia.json",
+                    new Blob([JSON.stringify(data)], {
+                      type: "application/json",
+                    }),
+                    { upsert: true },
+                  );
+                  Note(
+                    r.error
+                      ? "Confira a conexão e o bucket privado."
+                      : "Cópia salva na sua conta.",
+                  );
+                }}
+              >
+                Salvar cópia na nuvem
+              </button>
+              <button
+                onClick={async () => {
+                  let r = await db.storage
+                    .from("vestly-backups")
+                    .download(uid + "/copia.json");
+                  if (r.data) file(JSON.parse(await r.data.text()));
+                  else Note("Não foi possível recuperar uma cópia.");
+                }}
+              >
+                Baixar cópia da nuvem
+              </button>
+            </>
+          )}
+          {db && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                let password = String(
+                  new FormData(e.currentTarget).get("password"),
+                );
+                let r = await db.auth.updateUser({ password });
+                alert(
+                  r.error
+                    ? "Entre novamente ou escolha outra senha."
+                    : "Senha atualizada.",
+                );
+              }}
+            >
+              <F id="password" type="password" minLength={8} required />
+              <button>Alterar senha</button>
+            </form>
+          )}
+          <button onClick={exit}>Sair</button>
+          <button
+            onClick={async () => {
+              if (
+                prompt(
+                  "Para apagar a conta e todos os registros, digite EXCLUIR",
+                ) !== "EXCLUIR"
+              )
+                return;
+              if (db) {
+                await db.storage
+                  .from("vestly-backups")
+                  .remove([uid + "/copia.json"]);
+                if ((await db.rpc("remove_vestly_account")).error)
+                  return alert(
+                    "Falha na exclusão. Saia e entre de novo antes de excluir.",
+                  );
+              }
+              put(uid, null);
+              tick(null);
+              exit();
+            }}
+          >
+            <Trash2 /> {db ? "Excluir conta" : "Apagar dados locais"}
+          </button>
+        </section>
+      </>
+    );
+  }
+  function content() {
+    if (page === 0) return home();
+    if (page === 1) return agenda();
+    if (page === 3) return report();
+    if (page === 4) return profile();
+    if (page === 5) return flash();
+    if (page === 7)
+      return (
+        <>
+          <section>
+            <h3>Por conteúdo</h3>
+            {subs.map((s) => {
+              let a = sessions.filter((x: any) => x.sub === s);
+              return (
+                <details key={s}>
+                  <summary>
+                    {s} · {time(score(a).min)}
+                  </summary>
+                  {uniq([
+                    ...(subjects[s] || "").split(","),
+                    ...rows
+                      .filter((x: any) => x.sub === s)
+                      .map((x: any) => x.topic),
+                  ]).map((x) => {
+                    let r = a.filter((z: any) => z.topic === x),
+                      m = score(r),
+                      match = (z: any) => z.topic === x && z.sub === s,
+                      status = all(7).find(match),
+                      next = reviews.find(match);
+                    return (
+                      <div className="item" key={x}>
+                        <div className="grow">
+                          <b>{x}</b>
+                          <p>
+                            {status?.status ||
+                              (next?.date <= today
+                                ? "Precisa de revisão"
+                                : !r.length
+                                  ? "Não iniciado"
+                                  : m.total >= 10 && m.rate! >= 80
+                                    ? "Em consolidação"
+                                    : "Em estudo")}{" "}
+                            · {time(m.min)} · {pct(m.rate)} · {m.total} questões
+                          </p>
+                          <small>
+                            {r.length
+                              ? "Último estudo " +
+                                br(
+                                  r
+                                    .map((x: any) => x.date)
+                                    .sort()
+                                    .pop(),
+                                )
+                              : ""}
+                            {next ? " · Revisão " + br(next.date) : ""}
+                          </small>
+                        </div>
+                        <button
+                          onClick={() =>
+                            open(7, status || { sub: s, topic: x })
+                          }
+                        >
+                          <Pencil />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </details>
+              );
+            })}
+          </section>
+        </>
+      );
+    if (page === 12)
+      return (
+        <section className="focus">
+          <small>{timer?.topic || "SESSÃO DE ESTUDO"}</small>
+          <h1>
+            {String(Math.floor(sec / 60)).padStart(2, "0")}:
+            {String(sec % 60).padStart(2, "0")}
+          </h1>
+          {timer ? (
+            <>
+              {done ? (
+                <h3>Tempo concluído</h3>
+              ) : (
+                <button
+                  onClick={() =>
+                    tick({
+                      ...timer,
+                      from: timer.from ? 0 : Date.now(),
+                      ms: elapsed,
+                    })
+                  }
+                >
+                  {timer.from ? (
+                    <>
+                      <Pause /> Pausar
+                    </>
+                  ) : (
+                    <>
+                      <Play /> Continuar
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                className="primary"
+                onClick={() =>
+                  open(2, {
+                    sub: timer.sub,
+                    topic: timer.topic,
+                    min: Math.max(
+                      1,
+                      Math.round(
+                        Math.min(elapsed, (timer.limit || 1440) * 60000) /
+                          60000,
+                      ),
+                    ),
+                    running: true,
+                  })
+                }
+              >
+                Finalizar e registrar
+              </button>
+              <button
+                onClick={() => confirm("Descartar sessão?") && tick(null)}
+              >
+                Descartar
+              </button>
+            </>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                tick({
+                  ...Object.fromEntries(new FormData(e.currentTarget)),
+                  ms: 0,
+                  from: Date.now(),
+                });
+              }}
+            >
+              <F id="sub" opts={subs} />
+              <F id="topic" required />
+              <label>
+                Minutos · 0 para tempo livre
+                <input
+                  name="limit"
+                  type="number"
+                  min="0"
+                  max="1440"
+                  defaultValue="25"
+                  list="modes"
+                  required
+                />
+                <datalist id="modes">
+                  {[0, 25, 50, 90].map((i) => (
+                    <option key={i}>{i}</option>
+                  ))}
+                </datalist>
+              </label>
+              <button className="primary">
+                <Play /> Iniciar
+              </button>
+            </form>
+          )}
+          <button onClick={() => go(0)}>Voltar ao início</button>
+        </section>
+      );
+    if (page === 13)
+      return (
+        <section>
+          <h2>Convide um amigo</h2>
+          {location.protocol === "file:" ? (
+            <p>
+              O arquivo local ainda não tem endereço público. Depois da
+              publicação, esta tela gera o link e o QR Code automaticamente.
+            </p>
+          ) : (
+            <>
+              <p>{base}</p>
+              {qr && <img src={qr} />}
+              <button onClick={() => share(base, true)}>Copiar link</button>
+              <button
+                onClick={() =>
+                  share(
+                    "Vamos estudar juntos? Conheça o Vestly gratuito. " + base,
+                  )
+                }
+              >
+                Compartilhar
+              </button>
+              <a
+                href={
+                  "https://wa.me/?text=" +
+                  encodeURIComponent("Vamos estudar juntos? " + base)
+                }
+              >
+                WhatsApp
+              </a>
+            </>
+          )}
+        </section>
+      );
+    let source = all(page === 15 ? 2 : page).sort((x: any, y: any) =>
+      [6, 14].includes(page)
+        ? x.date.localeCompare(y.date)
+        : y.date.localeCompare(x.date),
+    );
+    return (
+      <>
+        {[9, 10].includes(page) &&
+          source.length > 0 &&
+          chart(
+            source
+              .slice()
+              .reverse()
+              .map((x: any) => ({ day: br(x.date), v: +x.grade })),
+            "Notas registradas",
+          )}
+        {page === 8 && (
+          <section>
+            {uniq(source.map((x: any) => x.level)).map((x) => (
+              <p key={x}>
+                {x} · {source.filter((a: any) => a.level === x).length}
+              </p>
+            ))}
+            <p>Registre o que travou seu estudo e agende uma revisão.</p>
+          </section>
+        )}
+        {page === 6 && (
+          <section>
+            <h3>{pending.length} pendentes</h3>
+            <p>
+              Avalie como foi lembrar do conteúdo para agendar a próxima
+              revisão.
+            </p>
+          </section>
+        )}
+        <section>{list(source)}</section>
+      </>
+    );
+  }
+  function nav(i: number) {
+    let Icon = icons[i];
+    return (
+      <button
+        key={i}
+        className={page === i ? "active" : ""}
+        onClick={() => go(i)}
+      >
+        <Icon />
+        {pages[i]}
+      </button>
+    );
+  }
+  let add = page === 15 ? 2 : page;
+  return (
+    <div
+      className={
+        "app " +
+        (dark ? "dark " : "") +
+        (menu ? "show " : "") +
+        (page === 12 ? "zen" : "")
+      }
+    >
+      {menu && <div className="shade" onClick={() => MenuOpen(false)} />}
+      <aside>
+        {logo}
+        {[0, 1, 3, 15, 11, 14].map(nav)}
+        <small>ESTUDOS</small>
+        {[12, 5, 6, 7, 8, 9, 10].map(nav)}
+        <small>CONTA</small>
+        {[13, 4].map(nav)}
+      </aside>
+      <main>
+        <header className="mobile">
+          <button aria-label="Menu" onClick={() => MenuOpen(true)}>
+            <Menu />
+          </button>
+          {logo}
+          <button aria-label="Foco" onClick={() => go(12)}>
+            <Timer />
+          </button>
+        </header>
+        <header>
+          <div>
+            <small>
+              {page === 0
+                ? new Date(now)
+                    .toLocaleDateString("pt-BR", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                    })
+                    .toUpperCase()
+                : "VESTLY / " + pages[page].toUpperCase()}
+            </small>
+            <h1>
+              {page === 0
+                ? "Olá" +
+                  (p.name ? ", " + p.name.trim().split(" ")[0] : "") +
+                  "!"
+                : pages[page]}
+            </h1>
+          </div>
+          {names[add] ? (
+            <button
+              className="primary"
+              onClick={() => open(add, page === 1 ? { date: day } : {})}
+            >
+              <Plus />
+              {names[add]}
+            </button>
+          ) : (
+            page !== 12 && (
+              <button onClick={() => go(12)}>
+                <Timer />
+                {timer ? "Em curso" : "Foco"}
+              </button>
+            )
+          )}
+        </header>
+        {content()}
+        <footer>
+          {db
+            ? syncFailed
+              ? "Falha ao buscar atualizações · Nova tentativa automática"
+              : "Conta online · Sincronização automática"
+            : "Modo local · Exporte seus dados no Perfil"}
+        </footer>
+      </main>
+      <nav>{[0, 1, 2, 3, 4].map(nav)}</nav>
+      {edit && modal()}
+      {(notice || error) && (
+        <button
+          className="toast"
+          onClick={() => {
+            Note("");
+            Err("");
+          }}
+        >
+          {error || notice}
+          <X />
+        </button>
+      )}
+    </div>
+  );
+}
+if (
+  "serviceWorker" in navigator &&
+  location.protocol !== "file:" &&
+  import.meta.env.PROD
+)
+  navigator.serviceWorker.register("./sw.js");
+createRoot(document.getElementById("root")!).render(<Root />);
