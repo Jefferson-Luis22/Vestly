@@ -55,6 +55,8 @@ const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const db = url && key ? createClient(url, key) : null,
   base = location.href.split(/[?#]/)[0];
+const offer = "Acesso vitalício por R$ 159,90 em pagamento único.";
+const invitation = `Vamos estudar juntos? Conheça o Vestly! ${offer} ${base}`;
 const subjects: any = {
   Matemática:
     "Função quadrática,Geometria plana,Trigonometria,Probabilidade,Estatística,Combinatória,Equações e sistemas,Geometria analítica",
@@ -289,7 +291,10 @@ function Root() {
             </>
           ) : (
             <>
-              <small>{db ? "ACESSO GRATUITO" : "MODO LOCAL"}</small>
+              {!db && <small>MODO LOCAL</small>}
+              {(!db || mode === "Entrar" || mode === "Cadastrar") && (
+                <p><strong>{offer}</strong></p>
+              )}
               <h2>
                 {!db
                   ? "Vamos começar?"
@@ -2086,14 +2091,13 @@ function App({ uid, exit }: any) {
             </p>
           ) : (
             <>
+              <p>{offer}</p>
               <p>{base}</p>
               {qr && <img src={qr} />}
               <button onClick={() => share(base, true)}>Copiar link</button>
               <button
                 onClick={() =>
-                  share(
-                    "Vamos estudar juntos? Conheça o Vestly gratuito. " + base,
-                  )
+                  share(invitation)
                 }
               >
                 Compartilhar
@@ -2101,7 +2105,7 @@ function App({ uid, exit }: any) {
               <a
                 href={
                   "https://wa.me/?text=" +
-                  encodeURIComponent("Vamos estudar juntos? " + base)
+                  encodeURIComponent(invitation)
                 }
               >
                 WhatsApp
