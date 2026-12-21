@@ -6,6 +6,7 @@ export function Planner({ db, data, save, today, subs }: any) {
   const [locks, set] = useState<any[]>(r?.locks || []),
     [preview, show] = useState<any>(null),
     [topics, change] = useState<string>(r?.topics || "");
+  const [thinking, think] = useState(false);
   const [route, choose] = useState("");
   const active = rows.filter((x: any) => x.t === 1 && !x.archived);
   function propose(config: any, mode: string) {
@@ -244,9 +245,43 @@ export function Planner({ db, data, save, today, subs }: any) {
               onChange={(e) => change(e.target.value)}
             />
           </label>
+          <button
+            type="button"
+            disabled={thinking}
+            onClick={async () => {
+              const lines = topics.split("\n").filter(Boolean);
+              if (!db || lines.length < 2)
+                return alert(
+                  "Use duas linhas ou mais em uma conta online de teste. Você também pode ordenar manualmente.",
+                );
+              if (
+                !confirm(
+                  "Enviar somente esta lista ao Supabase e à OpenAI para sugerir uma ordem? Até três sugestões por dia em teste.",
+                )
+              )
+                return;
+              think(true);
+              try {
+                const { data, error } = await db.functions.invoke("extract", {
+                  body: { lines },
+                });
+                if (error || !Array.isArray(data)) throw Error();
+                if (confirm("Usar esta ordem na prévia?\n" + data.join("\n")))
+                  change(data.join("\n"));
+              } catch {
+                alert(
+                  "Sugestão indisponível. A ordem manual continua disponível.",
+                );
+              } finally {
+                think(false);
+              }
+            }}
+          >
+            {thinking ? "Organizando…" : "Sugerir ordem por IA"}
+          </button>
           <label>
             <input name="auto" type="checkbox" defaultChecked={r?.auto} />{" "}
-            Encaixar revisões nesta prévia
+            Encaixar revisões nesta prévia e novas revisões quando houver espaço
           </label>
           <label>
             Substituir o cronograma atual ou criar um novo?

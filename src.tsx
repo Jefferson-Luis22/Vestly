@@ -59,6 +59,9 @@ import { Practice } from "./Practice";
 import { reconcile } from "./logic";
 import { Dominio } from "./Dominio";
 import {
+  fitReviews,
+  hm,
+  minute,
   validBackup,
   byDay,
   splitTime,
@@ -408,7 +411,9 @@ function App({ uid, exit }: any) {
     [now, N] = state(Date.now()),
     [timer, T] = state<any>(() => get(uid + "timer")),
     [day, Y] = state(dateKey()),
-    [view, W] = state("Semana"),
+    [view, W] = state(
+      new URLSearchParams(location.search).has("day") ? "Dia" : "Semana",
+    ),
     [search, Q] = state(""),
     [deck, K] = state("Todos"),
     [face, H] = state(false),
@@ -562,6 +567,8 @@ function App({ uid, exit }: any) {
       )
     )
       d = { ...d, undo: null };
+    if (d.routine?.auto && data.routine === d.routine && data.rows !== d.rows)
+      d = { ...d, rows: fitReviews(data.rows, d.rows, d.routine, new Date()) };
     if (d.rows !== data?.rows && d.routine && !d.zone)
       d = { ...d, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
     if (d.rows?.some((r: any) => r.t === 1 && r.lead) && !d.zone)
@@ -796,7 +803,9 @@ function App({ uid, exit }: any) {
   }
   function values(a: string, b: string, s = "Todas") {
     let within = (r: any) =>
-        r.date >= a && r.date <= b && (s === "Todas" || r.sub === s),
+        r.date >= a &&
+        r.date <= b &&
+        (s === "Todas" || norm(r.sub) === norm(s)),
       list = sessions.filter(within),
       m = score(list),
       h = hist.filter(within);
@@ -865,6 +874,7 @@ function App({ uid, exit }: any) {
         id: edit.id || crypto.randomUUID(),
       },
       add = [r];
+    if (t === 2 && r.running) delete r.running;
     if (t === 2 && r.parts && (+r.min !== +edit.min || r.date !== edit.date))
       delete r.parts;
     if (t === 8) delete r.next;
@@ -872,6 +882,18 @@ function App({ uid, exit }: any) {
       for (let i = 1; i < +f.repeat; i++)
         add.push({ ...r, id: crypto.randomUUID(), date: shift(f.date, i * 7) });
     if (t === 1) {
+      if (
+        r.reinforce &&
+        plan.some(
+          (x: any) =>
+            !x.done &&
+            x.id !== r.id &&
+            x.reinforce &&
+            norm(x.sub) === norm(r.sub) &&
+            norm(x.topic) === norm(r.topic),
+        )
+      )
+        return alert("Já existe um reforço. Abra o bloco para reagendar.");
       if (
         add.some(
           (x) =>
@@ -1009,7 +1031,7 @@ function App({ uid, exit }: any) {
         v = "",
         min = 0,
         req = false,
-        step = 1,
+        step: number | string = 1,
         max = 100000,
       ) => f(id, v, req, { type: "number", min, max, step }),
       sel = (id: string, opts: any[]) => f(id, opts[0], true, { opts });
@@ -1124,7 +1146,7 @@ function App({ uid, exit }: any) {
                     t === 2 ? "0" : "",
                     t === 2 ? 0 : 1,
                     true,
-                    1,
+                    t === 2 && r.parts ? "any" : 1,
                     1440,
                   )}
                 {[2, 9].includes(t) && (
@@ -1344,6 +1366,12 @@ function App({ uid, exit }: any) {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {r.t === 1 && (
+              <small>
+                {r.reinforce ? "Revisão" : "Estudo"} até{" "}
+                {hm((minute(r.start) + Number(r.min)) % 1440)}
+              </small>
+            )}
             {r.t === 1 && !r.done && (
               <button
                 onClick={() => {
@@ -1738,7 +1766,7 @@ function App({ uid, exit }: any) {
         <Planner {...{ db, data, save, subs, today }} />
         <section>
           <div className="line">
-            {["Dia", "Semana", "Mês"].map((x) => (
+            {["Dia", "Semana", "Mês", "Lista"].map((x) => (
               <button
                 key={x}
                 className={view === x ? "primary" : ""}
@@ -1747,7 +1775,14 @@ function App({ uid, exit }: any) {
                 {x}
               </button>
             ))}
-            <button onClick={() => Y(today)}>Hoje</button>
+            <button
+              onClick={() => {
+                Y(today);
+                W("Dia");
+              }}
+            >
+              Hoje
+            </button>
           </div>
           <header>
             <button aria-label="Anterior" onClick={() => Y(shift(a, -1))}>
@@ -1772,21 +1807,29 @@ function App({ uid, exit }: any) {
           </p>
           {n === 7 && rangePlan.length > 0 && (
             <button
-              onClick={() =>
-                confirm("Copiar para a próxima semana?") &&
-                save({
-                  ...data,
-                  rows: [
-                    ...rows,
-                    ...rangePlan.map((r: any) => ({
-                      ...r,
-                      done: false,
-                      id: crypto.randomUUID(),
-                      date: shift(r.date, 7),
-                    })),
-                  ],
-                })
-              }
+              onClick={() => {
+                const proposed = rangePlan.map((r: any) => ({
+                  ...r,
+                  done: false,
+                  id: crypto.randomUUID(),
+                  reviewId: undefined,
+                  reinforce: false,
+                  date: shift(r.date, 7),
+                }));
+                const checked = [...plan];
+                for (const x of proposed) {
+                  if (
+                    collision(checked, x) ||
+                    (data.routine && !fits(x, data.routine, checked))
+                  )
+                    return alert(
+                      "Há um conflito na próxima semana. Ajuste os horários antes de copiar.",
+                    );
+                  checked.push(x);
+                }
+                if (confirm("Copiar para a próxima semana?"))
+                  save({ ...data, rows: [...rows, ...proposed] });
+              }}
             >
               Duplicar semana
             </button>
@@ -1796,6 +1839,7 @@ function App({ uid, exit }: any) {
           let d = shift(a, i),
             x = rangePlan.filter((x: any) => x.date === d),
             y = [...cards, ...reviews].filter((r) => r.date === d);
+          if (view === "Lista" && !x.length && !y.length) return null;
           return (
             <section key={i}>
               <header>

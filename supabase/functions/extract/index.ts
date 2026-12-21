@@ -1,12 +1,12 @@
 import { getDocumentProxy, extractText } from "npm:unpdf@1.3.2";
 import { endpoint, admin, bounded, secret } from "../_shared/server.ts";
+import { suggest } from "./order.ts";
 import { checked } from "./check.ts";
 endpoint(async (req, id) => {
-  if (
-    secret("AI_TEST_UID") !== id ||
-    req.headers.get("content-type") !== "application/pdf"
-  )
-    throw Error();
+  if (secret("AI_TEST_UID") !== id) throw Error();
+  if (req.headers.get("content-type")?.startsWith("application/json"))
+    return suggest(req, id);
+  if (req.headers.get("content-type") !== "application/pdf") throw Error();
   const bytes = await bounded(req, 5000000);
   if (new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") throw Error();
   if (

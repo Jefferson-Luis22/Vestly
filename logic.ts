@@ -435,3 +435,53 @@ export function undoPlan(data: any) {
     planVersion: crypto.randomUUID(),
   };
 }
+// A fila não depende da disponibilidade. Só criamos blocos quando há consentimento.
+export function fitReviews(
+  previous: any[],
+  rows: any[],
+  config: Routine & { auto?: string; size: number; exam?: string },
+  now: Date,
+) {
+  if (!config?.auto) return rows;
+  const known = new Map(previous.map((x) => [x.id, x.date]));
+  const blocks = rows.filter((x) => x.t === 1 && !x.archived);
+  const added: any[] = [];
+  for (const r of rows) {
+    if (r.t !== 6 || known.get(r.id) === r.date || !r.topic) continue;
+    const date = r.date < dateKey(now) ? dateKey(now) : r.date;
+    if (config.exam && date > config.exam) continue;
+    if (
+      blocks.some(
+        (x) =>
+          !x.done &&
+          x.reinforce &&
+          x.date === date &&
+          norm(x.sub) === norm(r.sub) &&
+          norm(x.topic) === norm(r.topic),
+      )
+    )
+      continue;
+    const earliest =
+      date === dateKey(now) ? now.getHours() * 60 + now.getMinutes() + 1 : 0;
+    const slot = windows(date, config, blocks).find(
+      (x) =>
+        x.capacity >= config.size &&
+        x.b - Math.max(x.a, earliest) >= config.size,
+    );
+    if (!slot) continue;
+    const item = {
+      t: 1,
+      id: crypto.randomUUID(),
+      sub: r.sub,
+      topic: r.topic,
+      date,
+      start: hm(Math.max(earliest, slot.a)),
+      min: config.size,
+      reinforce: true,
+      reviewId: r.id,
+    };
+    added.push(item);
+    blocks.push(item);
+  }
+  return added.length ? [...added, ...rows] : rows;
+}

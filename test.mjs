@@ -174,3 +174,39 @@ test("desfazer preserva sessão posterior", () => {
   assert.equal(d.rows[0].topic, "Antes");
   assert.deepEqual(d.rows[1], study);
 });
+import { orderOnly } from "./supabase/functions/extract/check.ts";
+test("IA só reordena assuntos fornecidos", () => {
+  assert.deepEqual(orderOnly(["A", "B"], [1, 0]), ["B", "A"]);
+  assert.throws(() => orderOnly(["A", "B"], [1, 1]));
+  assert.throws(() => orderOnly(["A", "B"], [1, 2]));
+});
+import { fitReviews } from "./logic.ts";
+test("encaixe desligado ou lotado preserva a fila, agrupa assuntos iguais", () => {
+  const now = new Date(2026, 4, 10, 8),
+    r = {
+      t: 6,
+      id: "r",
+      sub: "Matemática",
+      topic: "Probabilidade",
+      date: "2026-05-10",
+    };
+  const p = {
+    wake: "09:00",
+    sleep: "11:00",
+    pause: 5,
+    margin: 0,
+    cap: 30,
+    size: 30,
+    locks: [],
+  };
+  assert.deepEqual(fitReviews([], [r], p, now), [r]);
+  assert.deepEqual(fitReviews([], [r], { ...p, auto: "on", cap: 8 }, now), [r]);
+  const rows = fitReviews(
+    [],
+    [r, { ...r, id: "s" }],
+    { ...p, auto: "on", cap: 60 },
+    now,
+  );
+  assert.equal(rows.filter((x) => x.t === 1).length, 1);
+  assert.deepEqual(fitReviews(rows, rows, { ...p, auto: "on" }, now), rows);
+});

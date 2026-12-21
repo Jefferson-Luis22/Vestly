@@ -27,7 +27,9 @@ begin
  elsif op='view' then
  boundary:=date_trunc(case args->>'period' when 'month' then 'month' when 'week' then 'week' else 'day' end,now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo';
  select jsonb_agg(jsonb_build_object('alias',m.alias,'name',nick,'me',person=u,
- 'status',case when visible and seen>now()-interval '70 seconds' then case when s.id is null then 'Offline' when s.running is null or s.running+s.max_segment<now() then 'Pausado' else 'Estudando agora' end end,
+ 'status',case when visible and seen>now()-interval '70 seconds' then case when s.id is null then 'Offline' when s.running is null or s.running+s.max_segment<now() or (s.minutes>0 and s.active+(now()-s.running)>=make_interval(mins=>s.minutes)) then 'Pausado' else 'Estudando agora' end end,
+ 'provisional',case when visible and seen>now()-interval '70 seconds' and s.id is not null then
+  greatest(0,extract(epoch from least(make_interval(mins=>nullif(s.minutes,0)),s.active+case when s.running is null then interval '0' else least(s.max_segment,now()-s.running) end)))::int end,
  'sub',case when visible and subject and seen>now()-interval '70 seconds' then s.sub end,
  'seconds',case when since is not null then (select coalesce(sum(extract(epoch from (b-greatest(a,boundary,since)))),0)::int from vestly_private.spans join vestly_private.sessions z on session_id=z.id where z.owner=m.person and z.ended is not null and not z.discarded and b>greatest(boundary,since)) end)) into data
  from vestly_private.members m left join vestly_private.sessions s on s.owner=m.person and s.ended is null where m.room=rid;

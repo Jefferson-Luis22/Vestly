@@ -27,3 +27,13 @@ export function checked(
     );
   });
 }
+export function orderOnly(lines: string[], indexes: number[]) {
+  if (
+    !Array.isArray(indexes) ||
+    indexes.length !== lines.length ||
+    new Set(indexes).size !== lines.length ||
+    indexes.some((i) => !Number.isInteger(i) || i < 0 || i >= lines.length)
+  )
+    throw Error("Ordem inválida");
+  return indexes.map((i) => lines[i]);
+}

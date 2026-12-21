@@ -150,7 +150,14 @@ export function Rooms({ db }: any) {
               ))}
               {people.map((x) => (
                 <p key={x.alias}>
-                  {x.name} · {x.status} {x.sub}
+                  {x.name.slice(0, 1).toUpperCase()} · {x.name} {x.status}{" "}
+                  {x.sub}
+                  {x.provisional != null && (
+                    <small>
+                      {" "}
+                      · {Math.floor(x.provisional / 60)} min provisórios
+                    </small>
+                  )}
                   {current.code && !x.me && (
                     <>
                       <button onClick={() => act("remove", { alias: x.alias })}>

@@ -87,8 +87,17 @@ assert.equal(Math.round(rows[0].min), 35);
 assert.equal(rows[1].done, true);
 console.log("Sessão exclusiva e conclusão repetida OK");
 const list = await rooms("list");
-for (const { room } of list)
-  assert((await rooms("view", { room }))[0].seconds >= 0);
+for (const { room } of list) {
+  const entry = (await rooms("view", { room, period: "month" }))[0];
+  await assert.rejects(db.query("select * from vestly_private.spans"));
+  assert.equal(entry.status, null);
+  assert.equal(entry.sub, null);
+  const start = new Date().toLocaleString("en-US", {
+    timeZone: "America/Sao_Paulo",
+  });
+  if (new Date(start).getDate() > 1)
+    assert.equal(Math.round(entry.seconds / 60), 35);
+}
 const { room, code } = list[0];
 await db.exec(`set app.uid='${b}'`);
 await rooms("join", { code, nick: "Dois" });

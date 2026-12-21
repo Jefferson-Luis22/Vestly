@@ -130,6 +130,8 @@ export function Dominio({
   show,
 }: any) {
   const [mode, M] = use("30"),
+    [priorStart, PS] = use(""),
+    [priorEnd, PE] = use(""),
     [start, A] = use(shift(today, -29)),
     [end, B] = use(today),
     [sub, S] = use(initial?.sub || ""),
@@ -149,8 +151,18 @@ export function Dominio({
       )
       .map((r: any) => r.date)
       .sort()[0] || today;
-  const range = dates(mode, today, start, end, first),
-    [a, b, c, d] = range;
+  const range = dates(mode, today, start, end, first);
+  if (
+    mode === "Todo o período" &&
+    priorStart &&
+    priorEnd &&
+    priorStart <= priorEnd &&
+    priorEnd <= today
+  ) {
+    range[2] = priorStart;
+    range[3] = priorEnd;
+  }
+  const [a, b, c, d] = range;
   const all = groups(byDay(rows), subjects, range),
     list = all.filter(
       (g) =>
@@ -189,6 +201,7 @@ export function Dominio({
         norm(x.sub) === norm(selected.sub) &&
         norm(x.topic) === norm(selected.topic),
     );
+  const measured = new Set(list.filter((x) => x.total).map((x) => norm(x.sub)));
   const radar = subs.map((s: string, i: number) => {
     const data = rows.filter((r: any) => r.t === 2 && norm(r.sub) === norm(s));
     return {
@@ -284,6 +297,28 @@ export function Dominio({
               ))}
             </select>
           </label>
+          {mode === "Todo o período" && (
+            <>
+              <label>
+                Comparar desde
+                <input
+                  type="date"
+                  max={today}
+                  value={priorStart}
+                  onChange={(e) => PS(e.target.value)}
+                />
+              </label>
+              <label>
+                Comparar até
+                <input
+                  type="date"
+                  max={today}
+                  value={priorEnd}
+                  onChange={(e) => PE(e.target.value)}
+                />
+              </label>
+            </>
+          )}
           {mode === "Personalizado" && (
             <>
               <label>
@@ -334,6 +369,8 @@ export function Dominio({
         </small>
         <button
           onClick={() => {
+            PS("");
+            PE("");
             M("30");
             S("");
             Q("");
@@ -379,8 +416,10 @@ export function Dominio({
               {list
                 .sort(
                   (x, y) =>
-                    Number(!x.total) - Number(!y.total) ||
+                    Number(measured.has(norm(y.sub))) -
+                      Number(measured.has(norm(x.sub))) ||
                     norm(x.sub).localeCompare(norm(y.sub)) ||
+                    Number(!x.total) - Number(!y.total) ||
                     (order === "Maior evolução"
                       ? (y.delta ?? -101) - (x.delta ?? -101)
                       : order.startsWith("Maior")
