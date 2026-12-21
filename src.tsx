@@ -389,7 +389,7 @@ function Root() {
               ) : (
                 <>
                   <p>
-                    Modo de teste: não há conta online nem sincronização entre dispositivos. Seus estudos ficam neste navegador. Exporte uma cópia no
+                    Modo de teste: não há conta online nem sincronização entre dispositivos. Seus estudos ficam neste navegador. Gerencie sua conta no
                     Perfil antes de trocar de dispositivo ou limpar os dados.
                   </p>
                   <button className="primary" onClick={() => U("local")}>
@@ -2282,43 +2282,6 @@ function App({ uid, exit }: any) {
           >
             Adicionar disciplina
           </button>
-        </section>
-        <section>
-          <h3>Meus dados</h3>
-          <p>
-            Guarde sua cópia em um lugar privado. A importação substitui todos
-            os registros atuais.
-          </p>
-          <button onClick={() => file(data)}>
-            <Download /> Exportar cópia
-          </button>
-          <label>
-            Importar cópia pessoal
-            <input
-              type="file"
-              accept=".json"
-              onChange={async (e) => {
-                try {
-                  let f = e.target.files?.[0];
-                  if (!f) return;
-                  let d = JSON.parse(await f.text());
-                  if (!validBackup(d)) throw Error();
-                  if (confirm("Substituir seus dados pela cópia?"))
-                    save({
-                      ...d,
-                      zone: null,
-                      summaries: [],
-                      snooze: null,
-                      rows: d.rows.map((r: any) =>
-                        r.t === 1 ? { ...r, lead: "" } : r,
-                      ),
-                    });
-                } catch {
-                  alert("Cópia inválida");
-                }
-              }}
-            />
-          </label>
         </section>
         <section>
           {db && (
