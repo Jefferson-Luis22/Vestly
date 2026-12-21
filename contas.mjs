@@ -91,7 +91,7 @@ async function authFlows() {
       return route.fulfill({ json: { id: "new-user", email: "novo@example.test", app_metadata: {}, user_metadata: {}, aud: "authenticated", created_at: new Date().toISOString() }, headers });
     }
     if (u.pathname === "/auth/v1/recover") return route.fulfill({ json: {}, headers });
-    return route.fulfill({ status: 400, json: { code: "invalid_credentials", msg: "Invalid login credentials" }, headers });
+    return route.fulfill({ status: 400, json: { code: "invalid_credentials", error_code: "invalid_credentials", msg: "Invalid login credentials" }, headers: { ...headers, "x-sb-error-code": "invalid_credentials" } });
   });
   await p.goto("http://127.0.0.1:4179/");
   await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
