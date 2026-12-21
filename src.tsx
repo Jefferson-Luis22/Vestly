@@ -1,5 +1,8 @@
 /// <reference types="vite/client" />
 import React, { useState as state, useEffect as effect } from "react";
+import { prepare, removeRecord, nextDays } from "./logic";
+import { DeckTools } from "./DeckTools";
+import { reportPNG } from "./report";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -159,7 +162,7 @@ const fields: any = {
   topic: "Conteúdo",
   date: "Data",
   min: "Minutos",
-  total: "Questões externas",
+  total: "Número de questões",
   hit: "Acertos",
   note: "Observações",
   level: "Dificuldade",
@@ -293,7 +296,9 @@ function Root() {
             <>
               {!db && <small>MODO LOCAL</small>}
               {(!db || mode === "Entrar" || mode === "Cadastrar") && (
-                <p><strong>{offer}</strong></p>
+                <p>
+                  <strong>{offer}</strong>
+                </p>
               )}
               <h2>
                 {!db
@@ -356,7 +361,7 @@ fields.email = "E-mail";
 fields.password = "Senha";
 const indicators = [
   "Horas",
-  "Questões externas",
+  "Número de questões",
   "Aproveitamento (%)",
   "Revisões",
   "Flashcards",
@@ -379,6 +384,7 @@ function App({ uid, exit }: any) {
     [view, W] = state("Semana"),
     [search, Q] = state(""),
     [deck, K] = state("Todos"),
+    [cardLimit, setCardLimit] = state(50),
     [face, H] = state(false),
     [card, C] = state(""),
     [range, R] = state(7),
@@ -407,7 +413,7 @@ function App({ uid, exit }: any) {
         if (r?.error) throw r.error;
         if (!live) return;
         let d = (db ? r.data?.payload : get(uid)) || blank;
-        D(d);
+        D(prepare(d));
         V(r?.data?.version || 0);
         if (!d.p.ready) open(4);
       } catch {
@@ -448,7 +454,7 @@ function App({ uid, exit }: any) {
           if (!live) return;
           if (result.error || !result.data?.payload?.p) throw Error();
           if (result.data.version > version) {
-            D(result.data.payload);
+            D(prepare(result.data.payload));
             V(result.data.version);
             Note("Estudos atualizados de outro aparelho.");
           }
@@ -474,6 +480,7 @@ function App({ uid, exit }: any) {
   }, [version, edit, busy, data]);
   async function save(d: any) {
     if (busy) return false;
+    d = prepare(d);
     B(true);
     Err("");
     try {
@@ -538,6 +545,10 @@ function App({ uid, exit }: any) {
         } catch {}
     }
   }, [now, data]);
+  const cards = React.useMemo(
+    () => data?.rows.filter((r: any) => r.t === 5) ?? [],
+    [data],
+  );
   if (!data)
     return (
       <center>
@@ -550,7 +561,6 @@ function App({ uid, exit }: any) {
     all = (t: number) => rows.filter((r: any) => r.t === t),
     plan = all(1),
     sessions = all(2),
-    cards = all(5),
     reviews = all(6),
     hist = all(16),
     tests = all(9),
@@ -589,8 +599,14 @@ function App({ uid, exit }: any) {
     });
   }
   function remove(r: any) {
-    if (confirm("Excluir este registro?"))
-      save({ ...data, rows: rows.filter((a: any) => a.id !== r.id) });
+    if (
+      confirm(
+        r.auto
+          ? "Pausar as revisões automáticas deste assunto? Você pode reativá-las em Dificuldades."
+          : "Excluir este registro?",
+      )
+    )
+      save({ ...data, rows: removeRecord(rows, r) });
   }
   function values(a: string, b: string, s = "Todas") {
     let within = (r: any) =>
@@ -661,7 +677,8 @@ function App({ uid, exit }: any) {
         id: edit.id || crypto.randomUUID(),
       },
       add = [r];
-    if (t === 8) delete r.next;
+    if (t === 8) r.paused = f.pause === "on";
+    if (t === 6 && r.auto) r.fixed = true;
     if (!edit.id && t === 1)
       for (let i = 1; i < +f.repeat; i++)
         add.push({ ...r, id: crypto.randomUUID(), date: shift(f.date, i * 7) });
@@ -693,14 +710,6 @@ function App({ uid, exit }: any) {
         date: shift(f.date, intervals[0]),
         index: 0,
       });
-    if (t === 8 && f.next)
-      add.push({
-        t: 6,
-        id: crypto.randomUUID(),
-        sub: f.sub,
-        topic: f.topic,
-        date: f.next,
-      });
     if (
       await save({
         ...data,
@@ -726,7 +735,10 @@ function App({ uid, exit }: any) {
         : g === 1
           ? Math.max(0, (r.index || 0) - 1)
           : Math.min(intervals.length - 1, (r.index || 0) + (g === 3 ? 2 : 1));
-    let n = r.t === 5 ? interval(+r.gap || 0, g) : g === 0 ? 1 : intervals[idx];
+    let n =
+      r.t === 5
+        ? interval(+r.gap || 0, g)
+        : nextDays(intervals, idx, g, r.urgent);
     let log = {
       id: crypto.randomUUID(),
       t: 16,
@@ -842,7 +854,12 @@ function App({ uid, exit }: any) {
               </>
             ) : (
               <>
-                {[1, 2, 5, 6, 7, 8].includes(t) && (
+                {r.auto && (
+                  <p>
+                    {r.sub} · {r.topic} — Edite o assunto em Dificuldades.
+                  </p>
+                )}
+                {!r.auto && [1, 2, 5, 6, 7, 8].includes(t) && (
                   <>
                     <F
                       id="sub"
@@ -952,7 +969,23 @@ function App({ uid, exit }: any) {
                       "Atenção ao comando",
                     ])}
                     {sel("status", ["Em aberto", "Superada"])}
+                    <p>
+                      Em aberto, o assunto entra nas revisões automaticamente.
+                      Se já existir uma revisão manual, ela terá prioridade.
+                    </p>
                     {f("next", "", false, { type: "date" })}
+                    <small>
+                      Deixe em branco para usar o tipo de erro, a recorrência e
+                      seus acertos recentes.
+                    </small>
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="pause"
+                        defaultChecked={!!r.paused}
+                      />{" "}
+                      Pausar revisão automática
+                    </label>
                   </>
                 )}
                 {[9, 10].includes(t) && (
@@ -1006,7 +1039,9 @@ function App({ uid, exit }: any) {
                     })}
                   </>
                 )}
-                {![5, 11].includes(t) && f("note", "", false, { type: "area" })}
+                {!r.auto &&
+                  ![5, 11].includes(t) &&
+                  f("note", "", false, { type: "area" })}
               </>
             )}
             <button className="primary" disabled={busy}>
@@ -1049,9 +1084,16 @@ function App({ uid, exit }: any) {
             </h3>
             <p>
               {[
+                r.auto &&
+                  (r.urgent ? "Automática · Prioridade alta" : "Automática"),
                 r.min && time(+r.min),
-                +r.total > 0 &&
-                  r.hit + "/" + r.total + " · " + pct(score([r]).rate),
+                (r.total === "0" || +r.total > 0) &&
+                  "Número de questões: " +
+                    r.total +
+                    " · Acertos: " +
+                    r.hit +
+                    " · " +
+                    pct(score([r]).rate),
                 r.grade && "Nota " + r.grade,
                 r.school,
                 r.exam,
@@ -1236,7 +1278,7 @@ function App({ uid, exit }: any) {
           ],
           [
             "Tempo estudado",
-            "Questões externas",
+            "Número de questões",
             "Aproveitamento",
             "Cartões revisados",
           ],
@@ -1399,28 +1441,6 @@ function App({ uid, exit }: any) {
       </>
     );
   }
-  async function shareCard(lines: string[]) {
-    let canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 1200;
-    let c = canvas.getContext("2d")!;
-    c.fillStyle = "#142b4a";
-    c.fillRect(0, 0, 1080, 1200);
-    c.fillStyle = "#a8cef9";
-    c.font = "bold 68px sans-serif";
-    c.fillText("vestly.", 75, 125);
-    c.font = "bold 54px sans-serif";
-    c.fillStyle = "white";
-    c.fillText("Minha evolução", 75, 240);
-    c.font = "38px sans-serif";
-    lines.forEach((x, i) => c.fillText(x, 75, 335 + i * 84, 935));
-    c.fillStyle = "#a8cef9";
-    c.fillText("Seu ritmo até a aprovação.", 75, 1125);
-    let a = document.createElement("a");
-    a.href = canvas.toDataURL();
-    a.download = "Vestly-progresso.png";
-    a.click();
-  }
   function report() {
     let b = range ? today : end,
       a = range ? shift(b, 1 - range) : begin,
@@ -1506,6 +1526,31 @@ function App({ uid, exit }: any) {
         <section>
           <h3>Retrospectiva</h3>
           <p>
+            O cartão inclui seu nome, o período selecionado, a comparação e os
+            resultados por disciplina.
+          </p>
+          <button
+            className="primary"
+            onClick={() =>
+              reportPNG({
+                a,
+                b,
+                filter,
+                s,
+                previous,
+                breakdown,
+                v,
+                br,
+                time,
+                pct,
+                name: p.name,
+                indicators,
+              })
+            }
+          >
+            <Download /> Baixar retrospectiva em PNG
+          </button>
+          <p>
             Período anterior · {time(previous.min)} · {previous.total} questões
             · {pct(previous.rate)}
           </p>
@@ -1549,7 +1594,7 @@ function App({ uid, exit }: any) {
               )
             }
           >
-            <Download /> Exportar relatório
+            <Download /> Exportar relatório JSON
           </button>
         </section>
         <select value={metric} onChange={(e) => G(+e.target.value)}>
@@ -1602,16 +1647,23 @@ function App({ uid, exit }: any) {
             <Share2 /> Compartilhar resumo
           </button>
           <button
+            disabled={!selected.length}
             onClick={() =>
-              shareCard([
-                br(a) + " a " + br(b),
-                ...selected.map(
-                  (i) =>
-                    indicators[i] +
-                    " — " +
-                    (v[i] == null ? "—" : +v[i]!.toFixed(2)),
-                ),
-              ])
+              reportPNG({
+                a,
+                b,
+                filter,
+                s,
+                previous,
+                breakdown,
+                v,
+                br,
+                time,
+                pct,
+                name: p.name,
+                indicators,
+                selected,
+              })
             }
           >
             <Download /> Baixar cartão
@@ -1647,6 +1699,28 @@ function App({ uid, exit }: any) {
       logs = hist.filter((x: any) => x.kind === 5);
     return (
       <>
+        {!chosen && (
+          <DeckTools
+            {...{ cards, items, subs, busy }}
+            insert={async (pairs: any[], subject: string) => {
+              const added = pairs.map((x) => ({
+                ...x,
+                t: 5,
+                id: crypto.randomUUID(),
+                sub: subject,
+                topic: x.deck,
+                date: today,
+              }));
+              if (await save({ ...data, rows: [...added, ...rows] })) {
+                K("Todos");
+                Q("");
+                Note(added.length + " cartões importados.");
+                return true;
+              }
+              return false;
+            }}
+          />
+        )}
         {chosen ? (
           <section>
             <header>
@@ -1724,9 +1798,18 @@ function App({ uid, exit }: any) {
             <input
               placeholder="Buscar cartões"
               value={search}
-              onChange={(e) => Q(e.target.value)}
+              onChange={(e) => {
+                Q(e.target.value);
+                setCardLimit(50);
+              }}
             />
-            <select value={deck} onChange={(e) => K(e.target.value)}>
+            <select
+              value={deck}
+              onChange={(e) => {
+                K(e.target.value);
+                setCardLimit(50);
+              }}
+            >
               {uniq([
                 "Todos",
                 "Favoritos",
@@ -1737,7 +1820,15 @@ function App({ uid, exit }: any) {
               ))}
             </select>
           </div>
-          {list(items, "Crie um flashcard ou altere os filtros.")}
+          {list(
+            items.slice(0, cardLimit),
+            "Crie um flashcard ou altere os filtros.",
+          )}
+          {items.length > cardLimit && (
+            <button onClick={() => setCardLimit(cardLimit + 50)}>
+              Ver mais cartões ({items.length - cardLimit})
+            </button>
+          )}
         </section>
       </>
     );
@@ -2095,19 +2186,8 @@ function App({ uid, exit }: any) {
               <p>{base}</p>
               {qr && <img src={qr} />}
               <button onClick={() => share(base, true)}>Copiar link</button>
-              <button
-                onClick={() =>
-                  share(invitation)
-                }
-              >
-                Compartilhar
-              </button>
-              <a
-                href={
-                  "https://wa.me/?text=" +
-                  encodeURIComponent(invitation)
-                }
-              >
+              <button onClick={() => share(invitation)}>Compartilhar</button>
+              <a href={"https://wa.me/?text=" + encodeURIComponent(invitation)}>
                 WhatsApp
               </a>
             </>
@@ -2116,7 +2196,8 @@ function App({ uid, exit }: any) {
       );
     let source = all(page === 15 ? 2 : page).sort((x: any, y: any) =>
       [6, 14].includes(page)
-        ? x.date.localeCompare(y.date)
+        ? x.date.localeCompare(y.date) ||
+          Number(!!y.urgent) - Number(!!x.urgent)
         : y.date.localeCompare(x.date),
     );
     return (
@@ -2137,7 +2218,10 @@ function App({ uid, exit }: any) {
                 {x} · {source.filter((a: any) => a.level === x).length}
               </p>
             ))}
-            <p>Registre o que travou seu estudo e agende uma revisão.</p>
+            <p>
+              Dificuldades em aberto geram revisões por assunto. Marque como
+              superada quando resolver a dificuldade.
+            </p>
           </section>
         )}
         {page === 6 && (
