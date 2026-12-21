@@ -177,3 +177,32 @@ export function collision(rows: any[], r: any) {
       start(r) < start(x) + Number(x.min),
   );
 }
+export function splitTime(spans: number[][]) {
+  const totals: Record<string, number> = {};
+  for (let [a, b] of spans)
+    while (a < b) {
+      const date = new Date(a),
+        day = dateKey(date),
+        next = Math.min(b, date.setHours(24, 0, 0, 0));
+      totals[day] = (totals[day] || 0) + (next - a) / 60000;
+      a = next;
+    }
+  return Object.entries(totals).map(([date, min]) => ({ date, min }));
+}
+export function byDay(rows: any[]) {
+  return rows.flatMap((r) =>
+    r.t === 2 && Array.isArray(r.parts) && r.parts.length
+      ? [
+          { ...r, min: 0 },
+          ...r.parts.map((part: any) => ({
+            t: 2,
+            id: r.id,
+            sub: r.sub,
+            topic: r.topic,
+            date: part.date,
+            min: part.min,
+          })),
+        ]
+      : [r],
+  );
+}

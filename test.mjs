@@ -74,3 +74,14 @@ test("intervalos, homônimos, teoria e cartões", () => {
     true,
   );
 });
+import { splitTime } from "./logic.ts";
+test("pausa e meia-noite", () => {
+  let t = +new Date(2026, 1, 2, 23, 50);
+  assert.deepEqual(
+    splitTime([
+      [t, t + 1200000],
+      [t + 1800000, t + 2700000],
+    ]).map((x) => x.min),
+    [10, 25],
+  );
+});

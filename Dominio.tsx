@@ -13,7 +13,7 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
 } from "recharts";
-import { score, groups, dates, percent, norm, shift } from "./logic";
+import { byDay, score, groups, dates, percent, norm, shift } from "./logic";
 type Group = ReturnType<typeof groups>[number];
 const label = (g: Group) => g.topic || "Sem assunto definido";
 const result = (g: ReturnType<typeof score>) =>
@@ -149,7 +149,7 @@ export function Dominio({
       .sort()[0] || today;
   const range = dates(mode, today, start, end, first),
     [a, b, c, d] = range;
-  const all = groups(rows, subjects, range),
+  const all = groups(byDay(rows), subjects, range),
     list = all.filter(
       (g) =>
         (!sub || norm(g.sub) === norm(sub)) && norm(label(g)).includes(norm(q)),

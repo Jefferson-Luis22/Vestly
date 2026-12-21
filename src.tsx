@@ -52,6 +52,8 @@ import "./style.css";
 import { logo, Mountain } from "./art";
 import { Dominio } from "./Dominio";
 import {
+  byDay,
+  splitTime,
   norm,
   percent,
   collision,
@@ -150,9 +152,11 @@ function file(data: any, name = "vestly.json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 const time = (m: number) =>
-    m >= 60
-      ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
-      : m + "min",
+    !Number.isInteger(m)
+      ? time(Math.round(m))
+      : m >= 60
+        ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
+        : m + "min",
   pct = (v: any) => percent(v),
   br = (s: string) => s?.split("-").reverse().join("/"),
   uniq = (a: any[]) => Array.from(new Set(a.filter(Boolean)));
@@ -376,7 +380,9 @@ const indicators = [
   "Conteúdos",
 ];
 function App({ uid, exit }: any) {
-  const [map, MapView] = state<any>(null),
+  const [block, Block] = state<any>(null),
+    [sync, Sync] = state(""),
+    [map, MapView] = state<any>(null),
     [data, D] = state<any>(null),
     [page, P] = state(0),
     [edit, E] = state<any>(null),
@@ -409,6 +415,20 @@ function App({ uid, exit }: any) {
       E({ t, date: today, ...r });
       MenuOpen(false);
     };
+  effect(() => {
+    if (!db) return;
+    const recover = () => {
+      const pending = get(uid + "pending");
+      void clock(pending?.action || "get", pending?.args || {});
+    };
+    recover();
+    window.addEventListener("online", recover);
+    window.addEventListener("focus", recover);
+    return () => {
+      window.removeEventListener("online", recover);
+      window.removeEventListener("focus", recover);
+    };
+  }, []);
   effect(() => {
     let live = true;
     async function load() {
@@ -561,7 +581,7 @@ function App({ uid, exit }: any) {
     subs = uniq([...Object.keys(subjects), ...extra]),
     all = (t: number) => rows.filter((r: any) => r.t === t),
     plan = all(1),
-    sessions = all(2),
+    sessions = byDay(all(2)),
     cards = all(5),
     reviews = all(6),
     hist = all(16),
@@ -573,7 +593,14 @@ function App({ uid, exit }: any) {
     activities = plan
       .filter((r: any) => r.date === today)
       .sort((a: any, b: any) => a.start.localeCompare(b.start));
-  let elapsed = timer ? timer.ms + (timer.from ? now - timer.from : 0) : 0,
+  let segment = timer?.from ? Math.max(0, now - timer.from) : 0,
+    capped = segment >= 7200000,
+    elapsed = timer
+      ? Math.min(
+          (+timer.limit || Infinity) * 60000,
+          timer.ms + Math.min(segment, 7200000),
+        )
+      : 0,
     sec = Math.max(
       0,
       Math.floor(
@@ -581,6 +608,107 @@ function App({ uid, exit }: any) {
       ),
     ),
     done = timer?.limit > 0 && !sec;
+  async function clock(action: string, args: any = timer) {
+    if (db && !args?.legacy) {
+      Sync("Sincronizando…");
+      if (action !== "get") put(uid + "pending", { action, args });
+      const res = await db.rpc("study", { action, args });
+      if (res.error) {
+        Sync(
+          "Sem sincronização. Verifique a conexão e a configuração do servidor.",
+        );
+        return;
+      }
+      put(uid + "pending", null);
+      Sync(
+        action === "start" && res.data?.id !== args.id
+          ? "Sessão existente recuperada."
+          : "Sincronizado",
+      );
+      if (res.data?.closed || action === "finish") {
+        location.reload();
+        return;
+      }
+      if (
+        !res.data &&
+        get(uid + "timer") &&
+        !get(uid + "timer").server &&
+        action === "get"
+      ) {
+        T({ ...get(uid + "timer"), legacy: true });
+        return;
+      }
+      tick(
+        res.data?.from
+          ? {
+              ...res.data,
+              from: Date.now() - (res.data.server - res.data.from),
+            }
+          : res.data,
+      );
+      return;
+    }
+    if (action === "start") {
+      tick({ ...args, ms: 0, from: Date.now(), spans: [] });
+      return;
+    }
+    if (action === "discard") {
+      tick(null);
+      return;
+    }
+    const spans = [...(args.spans || [])];
+    if (args.from) spans.push([args.from, args.from + elapsed - args.ms]);
+    if (action === "finish") {
+      const record = {
+        id: args.id || crypto.randomUUID(),
+        t: 2,
+        sub: args.sub,
+        topic: args.topic,
+        date: today,
+        min: elapsed / 60000,
+        parts: args.spans ? splitTime(spans) : null,
+        block: args.block,
+        origin: "timer",
+      };
+      if (
+        await save({
+          ...data,
+          rows: [
+            record,
+            ...rows
+              .filter((x: any) => x.id !== record.id)
+              .map((x: any) =>
+                x.id === args.block ? { ...x, done: true } : x,
+              ),
+          ],
+        })
+      ) {
+        tick(null);
+        go(15);
+      }
+    } else
+      tick({
+        ...args,
+        ms: elapsed,
+        spans,
+        from: action === "pause" ? 0 : Date.now(),
+      });
+  }
+  function totals() {
+    return (
+      <details>
+        <summary>Hoje · semana · mês em minutos</summary>
+        {["Todas", ...subs].map((s) => (
+          <p key={s}>
+            {s} ·{" "}
+            {[today, week, today.slice(0, 8) + "01"]
+              .map((a) => Math.round(Number(values(a, today, s)[0]) * 60))
+              .join(" / ")}
+          </p>
+        ))}
+      </details>
+    );
+  }
   function tick(o: any) {
     put(uid + "timer", o);
     T(o);
@@ -675,6 +803,8 @@ function App({ uid, exit }: any) {
         id: edit.id || crypto.randomUUID(),
       },
       add = [r];
+    if (t === 2 && r.parts && (+r.min !== +edit.min || r.date !== edit.date))
+      delete r.parts;
     if (t === 8) delete r.next;
     if (!edit.id && t === 1)
       for (let i = 1; i < +f.repeat; i++)
@@ -1080,7 +1210,44 @@ function App({ uid, exit }: any) {
             <button
               aria-label="Concluir"
               className={"check " + (r.done ? "checked" : "")}
-              onClick={() => update({ ...r, done: !r.done })}
+              onClick={() => {
+                if (r.done) return update({ ...r, done: false });
+                const minutes = prompt(
+                  "Já registrados " +
+                    Math.round(
+                      score(all(2).filter((x: any) => x.block === r.id)).min,
+                    ) +
+                    " min. Quantos minutos adicionais?",
+                  "0",
+                );
+                if (
+                  minutes === null ||
+                  !/^\d+$/.test(minutes) ||
+                  +minutes > 1440
+                )
+                  return;
+                save({
+                  ...data,
+                  rows: [
+                    ...(+minutes
+                      ? [
+                          {
+                            t: 2,
+                            id: crypto.randomUUID(),
+                            block: r.id,
+                            sub: r.sub,
+                            topic: r.topic,
+                            date: today,
+                            min: +minutes,
+                          },
+                        ]
+                      : []),
+                    ...rows.map((x: any) =>
+                      x.id === r.id ? { ...x, done: true } : x,
+                    ),
+                  ],
+                });
+              }}
             >
               {r.done && <Check />}
             </button>
@@ -1110,6 +1277,16 @@ function App({ uid, exit }: any) {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {r.t === 1 && !r.done && (
+              <button
+                onClick={() => {
+                  Block(r);
+                  go(12);
+                }}
+              >
+                Começar
+              </button>
+            )}
             {r.t === 11 && (
               <>
                 {br(r.until)} ·{" "}
@@ -1837,6 +2014,7 @@ function App({ uid, exit }: any) {
     return (
       <>
         <section>
+          {totals()}
           <h2>{p.name || "Estudante"}</h2>
           <p>
             {p.goal} · {db ? "Conta online" : "Somente neste navegador"}
@@ -2105,6 +2283,9 @@ function App({ uid, exit }: any) {
     if (page === 12)
       return (
         <section className="focus">
+          <h2>Estuda Junto · Estudar agora</h2>
+          {totals()}
+          <p role="status">{sync}</p>
           <small>{timer?.topic || "SESSÃO DE ESTUDO"}</small>
           <h1>
             {String(Math.floor(sec / 60)).padStart(2, "0")}:
@@ -2117,14 +2298,12 @@ function App({ uid, exit }: any) {
               ) : (
                 <button
                   onClick={() =>
-                    tick({
-                      ...timer,
-                      from: timer.from ? 0 : Date.now(),
-                      ms: elapsed,
-                    })
+                    clock(capped ? "continue" : timer.from ? "pause" : "resume")
                   }
                 >
-                  {timer.from ? (
+                  {capped ? (
+                    "Continua estudando? Confirmar"
+                  ) : timer.from ? (
                     <>
                       <Pause /> Pausar
                     </>
@@ -2137,25 +2316,13 @@ function App({ uid, exit }: any) {
               )}
               <button
                 className="primary"
-                onClick={() =>
-                  open(2, {
-                    sub: timer.sub,
-                    topic: timer.topic,
-                    min: Math.max(
-                      1,
-                      Math.round(
-                        Math.min(elapsed, (timer.limit || 1440) * 60000) /
-                          60000,
-                      ),
-                    ),
-                    running: true,
-                  })
-                }
+                disabled={busy}
+                onClick={() => clock("finish")}
               >
                 Finalizar e registrar
               </button>
               <button
-                onClick={() => confirm("Descartar sessão?") && tick(null)}
+                onClick={() => confirm("Descartar sessão?") && clock("discard")}
               >
                 Descartar
               </button>
@@ -2164,15 +2331,16 @@ function App({ uid, exit }: any) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                tick({
+                clock("start", {
                   ...Object.fromEntries(new FormData(e.currentTarget)),
-                  ms: 0,
-                  from: Date.now(),
+                  id: crypto.randomUUID(),
+                  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  block: block?.id,
                 });
               }}
             >
-              <F id="sub" opts={subs} />
-              <F id="topic" required />
+              <F id="sub" opts={subs} v={block?.sub} />
+              <F id="topic" v={block?.topic} />
               <label>
                 Minutos · 0 para tempo livre
                 <input
@@ -2180,7 +2348,7 @@ function App({ uid, exit }: any) {
                   type="number"
                   min="0"
                   max="1440"
-                  defaultValue="25"
+                  defaultValue={block?.min || 25}
                   list="modes"
                   required
                 />
