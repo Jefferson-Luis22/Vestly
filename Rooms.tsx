@@ -45,7 +45,13 @@ export function Rooms({ db }: any) {
     try {
       if (op === "create" || op === "join") {
         if (op === "join") {
-          args.code = prompt("Código privado");
+          const link = prompt("Cole o link privado enviado pelo anfitrião", new URL(location.href).searchParams.has("sala") ? location.href : "");
+          if (!link) return;
+          try {
+            const invite = new URL(link);
+            if (invite.origin !== location.origin || invite.pathname !== location.pathname) throw Error();
+            args.code = invite.searchParams.get("sala");
+          } catch { E("Use um link de convite válido do Vestly."); return; }
           if (
             !args.code ||
             !confirm(
@@ -85,14 +91,15 @@ export function Rooms({ db }: any) {
     .sort((x, y) => y.seconds - x.seconds);
   return (
     <section>
-      <h3>Minhas salas</h3>
+      <h3>Salas privadas de estudo</h3>
+      <p>Crie sua sala ou entre pelo link compartilhado pelo anfitrião. Não há salas públicas.</p>
       {!db ? (
         <p>Entre em uma conta online para estudar em grupo.</p>
       ) : (
         <>
           <p role="status">{error}</p>
           <button onClick={() => act("create")}>Criar sala</button>
-          <button onClick={() => act("join")}>Entrar numa sala</button>
+          <button onClick={() => act("join")}>Entrar com link privado</button>
           {rooms.map((x) => (
             <button
               key={x.room}
@@ -110,8 +117,15 @@ export function Rooms({ db }: any) {
               <h3>{current.title}</h3>
               {current.code ? (
                 <>
-                  <p>Código privado · {current.code}</p>
-                  <button onClick={() => act("rotate")}>Revogar código</button>
+                  <button onClick={async () => {
+                    const link = new URL(location.href);
+                    link.hash = "";
+                    link.search = "";
+                    link.searchParams.set("sala", current.code);
+                    try { await navigator.clipboard.writeText(link.href); E("Link privado copiado. Compartilhe apenas com seus convidados."); }
+                    catch { prompt("Copie seu link privado", link.href); }
+                  }}>Copiar link de convite</button>
+                  <button onClick={() => act("rotate")}>Revogar link de convite</button>
                   <button
                     onClick={() => {
                       const title = prompt("Novo nome");
@@ -148,10 +162,13 @@ export function Rooms({ db }: any) {
                   }
                 </label>
               ))}
+              <h3>Participantes · {people.length}</h3>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:12,textAlign:"left"}}>
               {people.map((x) => (
-                <p key={x.alias}>
-                  {x.name.slice(0, 1).toUpperCase()} · {x.name} {x.status}{" "}
-                  {x.sub}
+                <div key={x.alias} style={{border:"1px solid #8885",borderRadius:16,padding:14,display:"grid",gap:8}}>
+                  <div aria-hidden="true" style={{width:48,height:48,borderRadius:"50%",background:"#64748b",color:"white",display:"grid",placeItems:"center",fontSize:22,fontWeight:700}}>{x.name.slice(0,1).toUpperCase()}</div>
+                  <strong>{x.name}{x.me ? " (você)" : ""}</strong>
+                  <span>{x.status || "Presença privada"} {x.sub}</span>
                   {x.provisional != null && (
                     <small>
                       {" "}
@@ -170,8 +187,9 @@ export function Rooms({ db }: any) {
                       </button>
                     </>
                   )}
-                </p>
+                </div>
               ))}
+              </div>
               <h3>Ranking da sala</h3>
               <label>
                 Horário de São Paulo · sessões concluídas
