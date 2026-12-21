@@ -1691,7 +1691,7 @@ function App({ uid, exit }: any) {
       rangePlan = plan.filter((x: any) => x.date >= a && x.date <= b);
     return (
       <>
-        <Planner {...{ data, save, subs, today }} />
+        <Planner {...{ db, data, save, subs, today }} />
         <section>
           <div className="line">
             {["Dia", "Semana", "Mês"].map((x) => (

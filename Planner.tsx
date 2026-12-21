@@ -1,6 +1,7 @@
+import { PdfInput } from "./PdfInput";
 import React, { useState } from "react";
 import { windows, hm, minute, shift, norm } from "./logic";
-export function Planner({ data, save, today, subs }: any) {
+export function Planner({ db, data, save, today, subs }: any) {
   const { rows, routine: r, p } = data;
   const [locks, set] = useState<any[]>(r?.locks || []),
     [preview, show] = useState<any>(null),
@@ -111,6 +112,13 @@ export function Planner({ data, save, today, subs }: any) {
   return (
     <section>
       <h2>Monte aqui seu cronograma</h2>
+      <PdfInput
+        db={db}
+        accept={(s: string) => {
+          change(s);
+          choose("Tenho um PDF");
+        }}
+      />
       <div className="line">
         {["Não tenho PDF", "Já tenho minha rotina"].map((x) => (
           <button key={x} onClick={() => choose(x)}>

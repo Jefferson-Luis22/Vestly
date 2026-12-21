@@ -3,3 +3,4 @@ Base 9093033, main limpa. Sem PR aberto na inspeção. feat/sugestoes-izadora te
 2. RPC study e timer local. node database.mjs passou com PostgreSQL simulado, duas chamadas de início e fim, intervalos de 20 e 15. Falta rede real.
 3. Praticar em Histórico e Dificuldades, detalhamento e rascunho. Testes de reenvio e saldo de erros.
 4. Rotina, bloqueios, prévia, replanejamento e desfazer imediato. Casos de janela de 30 e 8 min.
+5. PDF por Edge com limites de teste e validação literal. Teste de contrato sintético, sem uso pago.

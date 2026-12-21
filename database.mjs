@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 const db = new PGlite();
 const a = "00000000-0000-4000-8000-000000000001",
   b = "00000000-0000-4000-8000-000000000002";
-await db.exec(`create role anon;create role authenticated; create schema auth; grant usage on schema auth to authenticated;
+await db.exec(`create role service_role;create role anon;create role authenticated; create schema auth; grant usage on schema auth to authenticated;
 create table auth.users(id uuid primary key); insert into auth.users values ('${a}'),('${b}');
 create function auth.uid() returns uuid language sql stable as $$ select current_setting('app.uid')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('iat',floor(extract(epoch from now()))) $$;`);

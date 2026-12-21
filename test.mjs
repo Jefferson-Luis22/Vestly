@@ -119,3 +119,16 @@ test("janela real e descanso", () => {
   p.cap = 8;
   assert(!fits({ date: "2026-05-10", start: "13:30", min: 10 }, p, []));
 });
+import { checked } from "./supabase/functions/extract/check.ts";
+test("PDF sem assuntos inventados", () => {
+  const items = ["Biologia", "Química", "Física"].map((subject) => ({
+    subject,
+    topic: subject,
+    date: "",
+    priority: "",
+    workload: "",
+    page: 1,
+  }));
+  assert.deepEqual(checked(items, ["Biologia e Química"]), items.slice(0, 2));
+  assert.deepEqual(checked(items, [""]), []);
+});
