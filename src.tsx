@@ -204,7 +204,7 @@ const fields: any = {
   kind: "Indicador",
   amount: "Meta",
   until: "Até",
-  spacing: "Intervalos em dias",
+  spacing: "Intervalos das revisões (dias)",
   remind: "Aviso diário no app aberto",
   theme: "Tema",
   text: "Detalhes",
@@ -389,7 +389,7 @@ function Root() {
               ) : (
                 <>
                   <p>
-                    Seus estudos ficam neste navegador. Exporte uma cópia no
+                    Modo de teste: não há conta online nem sincronização entre dispositivos. Seus estudos ficam neste navegador. Exporte uma cópia no
                     Perfil antes de trocar de dispositivo ou limpar os dados.
                   </p>
                   <button className="primary" onClick={() => U("local")}>
@@ -1093,6 +1093,7 @@ function App({ uid, exit }: any) {
                 </div>
                 {f("weak")}
                 {f("spacing", "1,3,7,15,30", true)}
+                <small>Separe os dias por vírgulas. A próxima revisão depende do seu desempenho: Esqueci = amanhã; Parcial = intervalo anterior; Com esforço = próximo intervalo; Dominei = avance dois intervalos. Os flashcards têm um cálculo próprio.</small>
                 {f("remind", "", false, { type: "time" })}
                 <div className="line">
                   {Object.entries({
