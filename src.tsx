@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Shop } from "./Shop";
 import { Alerts, disconnect } from "./Alerts";
 import { Rooms } from "./Rooms";
 import React, { useState as state, useEffect as effect } from "react";
@@ -72,7 +73,8 @@ const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const db = url && key ? createClient(url, key) : null,
   base = location.href.split(/[?#]/)[0];
-const offer = "Acesso vitalício por R$ 159,90 em pagamento único.";
+const offer =
+  "R$ 159,90 em pagamento único. Acesso vitalício a todas as funcionalidades na sua conta pessoal. Sem mensalidade e sem renovação automática.";
 const invitation = `Vamos estudar juntos? Conheça o Vestly! ${offer} ${base}`;
 const subjects: any = {
   Matemática:
@@ -2147,6 +2149,7 @@ function App({ uid, exit }: any) {
         <section>
           {totals()}
           <h2>{p.name || "Estudante"}</h2>
+          <Shop db={db} offer={offer} />
           <p>
             {p.goal} · {db ? "Conta online" : "Somente neste navegador"}
           </p>

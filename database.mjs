@@ -70,4 +70,50 @@ assert.equal((await rooms("list"))[0].code, null);
 await rooms("leave", { room });
 await assert.rejects(rooms("view", { room }));
 console.log("Salas privadas OK");
+const shop = async (op, args = {}) =>
+  (await db.query("select shop($1,$2) v", [op, JSON.stringify(args)])).rows[0]
+    .v;
+const payment = async (op, args) =>
+  (await db.query("select payment($1,$2) v", [op, JSON.stringify(args)]))
+    .rows[0].v;
+await assert.rejects(shop("coupon", {}));
+await assert.rejects(payment("reserve", { buyer: b, total: 15990 }));
+await db.exec(
+  `reset role;select vestly_private.set_admin('${b}',true);set role authenticated`,
+);
+const coupon = {
+  code: "TESTE",
+  partner: "1",
+  name: "Teste",
+  bp: 1500,
+  enabled: true,
+  cap: 1,
+};
+await assert.rejects(shop("coupon", { ...coupon, bp: 1501 }));
+await shop("coupon", coupon);
+assert.equal((await shop("quote", coupon)).total, 13592);
+assert.equal((await shop("quote")).total, 15990);
+assert.equal(await shop("quote", { code: "INEXISTENTE" }), null);
+await db.exec("reset role");
+const args = { buyer: a, total: 13592, code: "TESTE" };
+await assert.rejects(payment("reserve", { ...args, total: 1 }));
+const order = await payment("reserve", args);
+await assert.rejects(payment("reserve", { ...args, buyer: b }));
+const event = {
+  ...args,
+  id: order.id,
+  payment: "1",
+  stamp: "2026-05-10",
+  currency: "BRL",
+  status: "approved",
+};
+await assert.rejects(payment("event", { ...event, total: 20 }));
+assert(await payment("event", event));
+assert.equal(await payment("event", event), false);
+await db.exec(`set role authenticated;set app.uid='${a}'`);
+assert.equal((await shop("status")).status, "approved");
+await db.exec("reset role");
+await payment("event", { ...event, stamp: "2026-05-11", status: "refunded" });
+assert.equal((await shop("status")).status, "refunded");
+console.log("Cupom, reserva, aprovação, reenvio e reembolso OK");
 await db.close();
