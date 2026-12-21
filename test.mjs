@@ -143,3 +143,34 @@ test("mover invalida o aviso anterior", () => {
   d.rows[0].done = true;
   assert.equal(due(d, Date.parse("2026-05-10T19:50Z")).length, 0);
 });
+import { validBackup } from "./logic.ts";
+test("reimporta intervalos e detalhes sem aceitar totais adulterados", () => {
+  const d = {
+    p: { ready: true },
+    extra: ["Personalizada"],
+    rows: [
+      {
+        id: "1",
+        t: 2,
+        date: "2026-05-10",
+        min: 35,
+        parts: [{ date: "2026-05-10", min: 35 }],
+        details: [{ front: "x", back: "y" }],
+      },
+    ],
+  };
+  assert(validBackup(d));
+  d.rows[0].min = 36;
+  assert(!validBackup(d));
+});
+import { undoPlan } from "./logic.ts";
+test("desfazer preserva sessão posterior", () => {
+  const study = { t: 2, id: "new", min: 35 };
+  const d = undoPlan({
+    planVersion: "p",
+    rows: [{ t: 1, id: "a", planVersion: "p" }, study],
+    undo: { rows: [{ t: 1, id: "a", topic: "Antes" }] },
+  });
+  assert.equal(d.rows[0].topic, "Antes");
+  assert.deepEqual(d.rows[1], study);
+});

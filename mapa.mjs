@@ -60,7 +60,11 @@ try {
   }
   await click("Adicionar ao cronograma");
   await p.locator("[name=start]").fill("15:00");
-  p.on("dialog", (d) => d.accept());
+  p.on("dialog", (d) =>
+    d.accept(d.type() === "prompt" ? "Resposta de teste" : undefined),
+  );
+  await p.locator("[name=min]").fill("60");
+  await p.locator("[name=lead]").selectOption("10");
   await click("Salvar");
   await p.waitForFunction(
     () =>
@@ -68,6 +72,41 @@ try {
         .length === 1,
   );
   console.log("Mapa e agendamento OK");
+  const rows = () =>
+    p.evaluate(() => JSON.parse(localStorage["vestly:local"]).rows);
+  await click("Começar");
+  assert.equal(await p.inputValue("[name=topic]"), "Probabilidade");
+  await click("Iniciar");
+  await p.clock.fastForward(1200000);
+  await click("Pausar");
+  await p.clock.fastForward(600000);
+  await click("Continuar");
+  await p.clock.fastForward(900000);
+  await click("Finalizar e registrar");
+  const studies = (await rows()).filter((r) => r.origin === "timer");
+  assert.equal(studies.length, 1);
+  assert.equal(Math.round(studies[0].min), 35);
+  assert((await rows()).find((r) => r.reinforce).done);
+  await p
+    .locator("article")
+    .filter({ hasText: "8/20" })
+    .getByText("O que você quer revisar?")
+    .click();
+  assert.equal((await rows()).filter((r) => r.t === 5).length, 1);
+  assert.equal((await rows()).find((r) => r.general).remaining, 11);
+  await click("estudo");
+  await p.fill(".popup [name=topic]", "Probabilidade");
+  await p.fill(".popup [name=total]", "10");
+  await p.fill(".popup [name=hit]", "7");
+  await click("Salvar");
+  await click("Evolução");
+  await click("Mapa de Domínio");
+  await p.locator(".domain input").first().fill("Probabilidade");
+  await p
+    .getByText(/Probabilidade · 50% · 15\/30/)
+    .first()
+    .waitFor();
+  console.log("35 minutos, cartão, revisão parcial e 15/30 OK");
 } finally {
   await browser.close();
 }

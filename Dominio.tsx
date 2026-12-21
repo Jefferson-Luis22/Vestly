@@ -125,6 +125,8 @@ export function Dominio({
   initial,
   uid,
   compact,
+  dismiss,
+  dismissed,
   show,
 }: any) {
   const [mode, M] = use("30"),
@@ -160,7 +162,7 @@ export function Dominio({
   const key =
     weak &&
     JSON.stringify([uid, a, b, weak.sub, weak.topic, weak.correct, weak.total]);
-  const reason = weak && (
+  const reason = weak && !dismissed.includes(key) && (
     <>
       Você acertou {weak.correct} de {weak.total} questões de {weak.topic}. Quer
       reservar 30 minutos para revisar?
@@ -354,7 +356,7 @@ export function Dominio({
       </section>
       {a && (
         <>
-          {weak && key !== hidden && !localStorage.getItem("dismiss" + key) && (
+          {weak && key !== hidden && !dismissed.includes(key) && (
             <section>
               <p>{reason}</p>
               <button className="primary" onClick={() => schedule(weak)}>
@@ -362,7 +364,7 @@ export function Dominio({
               </button>
               <button
                 onClick={() => {
-                  localStorage.setItem("dismiss" + key, "1");
+                  dismiss(key);
                   H(key);
                 }}
               >

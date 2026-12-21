@@ -3,7 +3,13 @@ import {
   writeFileSync as write,
   readdirSync,
 } from "node:fs";
-write("dist/index.html", read("dist/index.html","utf8").replace(/href="[^"]*manifest[^"]*\.webmanifest"/,'href="./manifest.webmanifest"'));
+write(
+  "dist/index.html",
+  read("dist/index.html", "utf8").replace(
+    /href="[^"]*manifest[^"]*\.webmanifest"/,
+    'href="./manifest.webmanifest"',
+  ),
+);
 let files = [
   "./",
   "index.html",

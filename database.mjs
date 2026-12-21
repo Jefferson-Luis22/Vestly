@@ -8,19 +8,36 @@ await db.exec(`create role service_role;create role anon;create role authenticat
 create table auth.users(id uuid primary key); insert into auth.users values ('${a}'),('${b}');
 create function auth.uid() returns uuid language sql stable as $$ select current_setting('app.uid')::uuid $$;
 create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('iat',floor(extract(epoch from now()))) $$;`);
-await db.exec("create schema storage;create table storage.objects(bucket_id text,name text);create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[])")
-const check=()=>db.exec(readFileSync("supabase/ops/check.sql","utf8"))
-await check()
-if(process.env.LEGACY){
- for(const f of ['setup','storage'])await db.exec(readFileSync('supabase/'+f+'.sql','utf8'))
- await db.exec(`insert into vestly(owner,payload) select id,'{"p":{"name":"Teste"},"rows":[{"t":5},{"t":6},{"t":1},{"t":2,"min":35}],"extra":["Teste"]}' from auth.users`)
+await db.exec(
+  "create schema storage;create table storage.objects(bucket_id text,name text);create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[])",
+);
+const check = () => db.exec(readFileSync("supabase/ops/check.sql", "utf8"));
+await check();
+if (process.env.LEGACY) {
+  for (const f of ["setup", "storage"])
+    await db.exec(readFileSync("supabase/" + f + ".sql", "utf8"));
+  await db.exec(
+    `insert into vestly(owner,payload) select id,'{"p":{"name":"Teste"},"rows":[{"t":5},{"t":6},{"t":1},{"t":2,"min":35}],"extra":["Teste"]}' from auth.users`,
+  );
 }
 import { readdirSync } from "node:fs";
 for (const f of readdirSync("supabase/migrations").sort())
   await db.exec(readFileSync("supabase/migrations/" + f, "utf8"));
-await check()
-await db.exec(readFileSync('supabase/migrations/20261201000100_base.sql','utf8'))
-if(process.env.LEGACY){assert.equal((await db.query("select * from vestly where payload->'rows'->3->>'min'='35'")).rows.length,2);await db.exec('delete from vestly')}
+await check();
+await db.exec(
+  readFileSync("supabase/migrations/20261201000100_base.sql", "utf8"),
+);
+if (process.env.LEGACY) {
+  assert.equal(
+    (
+      await db.query(
+        "select * from vestly where payload->'rows'->3->>'min'='35'",
+      )
+    ).rows.length,
+    2,
+  );
+  await db.exec("delete from vestly");
+}
 await db.exec(
   `set role authenticated;set app.uid='${a}';insert into vestly(payload) values ('{"rows":[{"id":"x","t":1}]}')`,
 );

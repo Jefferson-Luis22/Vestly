@@ -59,6 +59,7 @@ import { Practice } from "./Practice";
 import { reconcile } from "./logic";
 import { Dominio } from "./Dominio";
 import {
+  validBackup,
   byDay,
   splitTime,
   norm,
@@ -160,11 +161,13 @@ function file(data: any, name = "vestly.json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 const time = (m: number) =>
-    !Number.isInteger(m)
-      ? time(Math.round(m))
-      : m >= 60
-        ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
-        : m + "min",
+    !Number.isFinite(m)
+      ? "—"
+      : !Number.isInteger(m)
+        ? time(Math.round(m))
+        : m >= 60
+          ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
+          : m + "min",
   pct = (v: any) => percent(v),
   br = (s: string) => s?.split("-").reverse().join("/"),
   uniq = (a: any[]) => Array.from(new Set(a.filter(Boolean)));
@@ -548,7 +551,21 @@ function App({ uid, exit }: any) {
   }, [version, edit, busy, data]);
   async function save(d: any) {
     if (busy) return false;
-    if (data?.undo && d.undo === data.undo) d = { ...d, undo: null };
+    if (
+      data?.undo &&
+      d.undo === data.undo &&
+      data.rows.some(
+        (r: any) =>
+          r.t === 1 &&
+          r.planVersion === data.planVersion &&
+          !d.rows.includes(r),
+      )
+    )
+      d = { ...d, undo: null };
+    if (d.rows !== data?.rows && d.routine && !d.zone)
+      d = { ...d, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    if (d.rows?.some((r: any) => r.t === 1 && r.lead) && !d.zone)
+      d = { ...d, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
     B(true);
     Err("");
     try {
@@ -643,7 +660,7 @@ function App({ uid, exit }: any) {
     sec = Math.max(
       0,
       Math.floor(
-        (timer?.limit ? timer.limit * 60000 - elapsed : elapsed) / 1000,
+        (+timer?.limit ? timer.limit * 60000 - elapsed : elapsed) / 1000,
       ),
     ),
     done = timer?.limit > 0 && !sec;
@@ -651,6 +668,7 @@ function App({ uid, exit }: any) {
     if (db && !args?.legacy) {
       Sync("Sincronizando…");
       if (action !== "get") put(uid + "pending", { action, args });
+      if ((await db.auth.getSession()).data.session?.user.id !== uid) return;
       const res = await db.rpc("study", { action, args });
       if (res.error) {
         Sync(
@@ -665,6 +683,7 @@ function App({ uid, exit }: any) {
           : "Sincronizado",
       );
       if (res.data?.closed || action === "finish") {
+        tick(null);
         location.reload();
         return;
       }
@@ -756,6 +775,7 @@ function App({ uid, exit }: any) {
     MenuOpen(false);
     Note("");
     if (i === 2) return open(2);
+    if (i !== 12) Block(null);
     P(i);
     window.scrollTo(0, 0);
     if (i === 13 && location.protocol !== "file:")
@@ -769,7 +789,10 @@ function App({ uid, exit }: any) {
   }
   function remove(r: any) {
     if (confirm("Excluir este registro?"))
-      save({ ...data, rows: rows.filter((a: any) => a.id !== r.id) });
+      save({
+        ...data,
+        rows: rows.filter((a: any) => a.id !== r.id && a.general !== r.id),
+      });
   }
   function values(a: string, b: string, s = "Todas") {
     let within = (r: any) =>
@@ -1524,6 +1547,13 @@ function App({ uid, exit }: any) {
     return (
       <Dominio
         {...{ rows, subs, subjects, today, open, uid, compact }}
+        dismissed={data.dismissed || []}
+        dismiss={(key: string) =>
+          save({
+            ...data,
+            dismissed: [...(data.dismissed || []).slice(-49), key],
+          })
+        }
         initial={map}
         show={() => {
           MapView({});
@@ -1848,7 +1878,10 @@ function App({ uid, exit }: any) {
         .map((sub) => ({ sub, ...score(s.filter((x: any) => x.sub === sub)) }))
         .sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101)),
       weak = breakdown.find((x) => x.total >= 10),
-      delta = v[2] != null && old[2] != null ? v[2] - old[2] : null;
+      delta =
+        Number(v[1]) >= 10 && Number(old[1]) >= 10
+          ? Number(v[2]) - Number(old[2])
+          : null;
     return (
       <>
         <section>
@@ -1907,7 +1940,7 @@ function App({ uid, exit }: any) {
             {delta == null
               ? "Registre acertos em dois períodos para acompanhar a variação."
               : (delta > 0 ? "+" : "") +
-                delta +
+                delta.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) +
                 " pontos percentuais em relação ao período anterior."}
           </p>
           <p>
@@ -2199,30 +2232,17 @@ function App({ uid, exit }: any) {
                   let f = e.target.files?.[0];
                   if (!f) return;
                   let d = JSON.parse(await f.text());
-                  if (
-                    !d.p?.ready ||
-                    !Array.isArray(d.rows) ||
-                    !Array.isArray(d.extra) ||
-                    d.extra.some((x: any) => typeof x !== "string") ||
-                    [d.p, ...d.rows].some((x: any) =>
-                      Object.values(x).some(
-                        (v) =>
-                          v != null &&
-                          !["string", "number", "boolean"].includes(typeof v),
+                  if (!validBackup(d)) throw Error();
+                  if (confirm("Substituir seus dados pela cópia?"))
+                    save({
+                      ...d,
+                      zone: null,
+                      summaries: [],
+                      snooze: null,
+                      rows: d.rows.map((r: any) =>
+                        r.t === 1 ? { ...r, lead: "" } : r,
                       ),
-                    ) ||
-                    d.rows.some(
-                      (x: any) =>
-                        !x.id ||
-                        typeof x.t !== "number" ||
-                        (x.image &&
-                          !/^data:image\/(webp|png|jpeg);base64,/.test(
-                            x.image,
-                          )),
-                    )
-                  )
-                    throw Error();
-                  if (confirm("Substituir seus dados pela cópia?")) save(d);
+                    });
                 } catch {
                   alert("Cópia inválida");
                 }

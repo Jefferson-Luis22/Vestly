@@ -311,3 +311,127 @@ export function fits(r: any, p: Routine, plan: any[]) {
     plan.filter((x) => x.id !== r.id),
   ).some((x) => n >= x.a && n + Number(r.min) <= x.b && +r.min <= x.capacity);
 }
+export function validBackup(d: any) {
+  const plain = (x: any) => x && typeof x === "object" && !Array.isArray(x);
+  const flat = (x: any) =>
+    plain(x) &&
+    Object.values(x).every(
+      (v) => v == null || ["string", "number", "boolean"].includes(typeof v),
+    );
+  const day = (s: string) => /^\d{4}-\d\d-\d\d$/.test(s) && shift(s, 0) === s;
+  const hour = (s: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+  const ids = new Set();
+  if (
+    d?.dismissed &&
+    (!Array.isArray(d.dismissed) ||
+      d.dismissed.some((x: any) => typeof x !== "string"))
+  )
+    return false;
+  if (
+    !d?.p?.ready ||
+    !flat(d.p) ||
+    !Array.isArray(d.extra) ||
+    d.extra.some((s: any) => typeof s !== "string") ||
+    !Array.isArray(d.rows)
+  )
+    return false;
+  if (d.summaries && (!Array.isArray(d.summaries) || !d.summaries.every(hour)))
+    return false;
+  if (d.routine) {
+    const { wake, sleep, locks, margin, cap, pause, size, topics, exam } =
+      d.routine;
+    if (
+      !hour(wake) ||
+      !hour(sleep) ||
+      typeof topics !== "string" ||
+      (exam && !day(exam)) ||
+      ![margin, cap, pause, size].every(
+        (n) => Number.isInteger(n) && n >= 0 && n <= 1440,
+      ) ||
+      !Array.isArray(locks) ||
+      !locks.every(
+        (x: any) =>
+          flat(x) && hour(x.start) && hour(x.end) && typeof x.days === "string",
+      )
+    )
+      return false;
+  }
+  if (
+    d.undo &&
+    (!plain(d.undo) ||
+      !validBackup({
+        p: d.p,
+        extra: d.extra,
+        rows: d.undo.rows,
+        routine: d.undo.previous,
+      }))
+  )
+    return false;
+  return d.rows.every((r: any) => {
+    if (
+      !plain(r) ||
+      typeof r.id !== "string" ||
+      !r.id ||
+      ids.has(r.id) ||
+      !Number.isInteger(r.t)
+    )
+      return false;
+    ids.add(r.id);
+    const { parts, details, ...rest } = r;
+    if (
+      !flat(rest) ||
+      (r.image && !/^data:image\/(webp|png|jpeg);base64,/.test(r.image))
+    )
+      return false;
+    if (r.t === 1 && (!day(r.date) || !hour(r.start) || !numeric(r.min)))
+      return false;
+    if (
+      r.t === 2 &&
+      (!day(r.date) ||
+        (r.min && !numeric(r.min)) ||
+        (+r.total !== 0 && r.total != null && !score([r]).total) ||
+        (!+r.total && +r.hit))
+    )
+      return false;
+    if (
+      parts &&
+      (!Array.isArray(parts) ||
+        !parts.every(
+          (x) => flat(x) && day(x.date) && numeric(x.min) && +x.min >= 0,
+        ) ||
+        Math.abs(score(parts).min - Number(r.min)) > 0.00001)
+    )
+      return false;
+    if (
+      details &&
+      (!Array.isArray(details) ||
+        !details.every(
+          (x) =>
+            flat(x) &&
+            typeof x.front === "string" &&
+            typeof x.back === "string",
+        ))
+    )
+      return false;
+    return true;
+  });
+}
+export function undoPlan(data: any) {
+  const undo = data.undo;
+  if (!undo) return data;
+  const keep = data.rows.filter(
+    (x: any) => x.t !== 1 || x.planVersion !== data.planVersion || x.done,
+  );
+  const restored = undo.rows.filter(
+    (r: any) => r.t === 1 && !keep.some((x: any) => x.id === r.id),
+  );
+  if (restored.some((x: any) => collision(keep, x)))
+    throw Error("O horário foi ocupado depois do ajuste.");
+  return {
+    ...data,
+    rows: [...restored, ...keep],
+    routine: undo.previous,
+    undo: null,
+    planVersion: crypto.randomUUID(),
+  };
+}

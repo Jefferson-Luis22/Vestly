@@ -1,6 +1,6 @@
 import { PdfInput } from "./PdfInput";
 import React, { useState } from "react";
-import { windows, hm, minute, shift, norm } from "./logic";
+import { undoPlan, windows, hm, minute, shift, norm } from "./logic";
 export function Planner({ db, data, save, today, subs }: any) {
   const { rows, routine: r, p } = data;
   const [locks, set] = useState<any[]>(r?.locks || []),
@@ -79,7 +79,11 @@ export function Planner({ db, data, save, today, subs }: any) {
             : mode === "Semana"
               ? shift(today, 7)
               : today;
-        d <= (mode === "Leve" ? today : config.exam || shift(today, 13));
+        d <=
+        (mode === "Leve"
+          ? today
+          : config.exam ||
+            shift(today, mode === "Novo" || mode === "Trocar" ? 6 : 13));
         d = shift(d, 1)
       ) {
         if (item.after && d < item.after) continue;
@@ -103,7 +107,7 @@ export function Planner({ db, data, save, today, subs }: any) {
       }
       if (!found) out.push(item);
     }
-    show({ moves, added, out, config, mode });
+    show({ moves, added, out, config, mode, source: rows });
   }
   const run = (mode: string) => {
     if (!r) return choose("Já tenho minha rotina");
@@ -304,6 +308,10 @@ export function Planner({ db, data, save, today, subs }: any) {
           <button
             className="primary"
             onClick={async () => {
+              if (rows !== preview.source)
+                return alert(
+                  "Plano atualizado em outro aparelho. Refaça a prévia.",
+                );
               const planVersion = crypto.randomUUID();
               const updated = rows.map((x: any) =>
                 preview.moves.includes(x)
@@ -325,7 +333,7 @@ export function Planner({ db, data, save, today, subs }: any) {
                     ...preview.added.map((x: any) => ({ ...x, planVersion })),
                     ...updated,
                   ],
-                  undo: { rows, previous: r },
+                  undo: { rows: preview.moves, previous: r },
                 })
               ) {
                 show(null);
@@ -340,15 +348,13 @@ export function Planner({ db, data, save, today, subs }: any) {
       )}
       {data.undo && (
         <button
-          onClick={() =>
-            save({
-              ...data,
-              rows: data.undo.rows,
-              routine: data.undo.previous,
-              undo: null,
-              planVersion: crypto.randomUUID(),
-            })
-          }
+          onClick={() => {
+            try {
+              save(undoPlan(data));
+            } catch (e) {
+              alert(String(e));
+            }
+          }}
         >
           Desfazer último ajuste
         </button>
