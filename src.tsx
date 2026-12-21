@@ -186,7 +186,7 @@ const fields: any = {
   topic: "Conteúdo",
   date: "Data",
   min: "Minutos",
-  total: "Questões externas",
+  total: "Número de questões",
   hit: "Acertos",
   note: "Observações",
   level: "Dificuldade",
@@ -412,7 +412,7 @@ fields.email = "E-mail";
 fields.password = "Senha";
 const indicators = [
   "Horas",
-  "Questões externas",
+  "Número de questões",
   "Aproveitamento (%)",
   "Revisões",
   "Flashcards",
@@ -1690,7 +1690,7 @@ function App({ uid, exit }: any) {
           ],
           [
             "Tempo estudado",
-            "Questões externas",
+            "Número de questões",
             "Aproveitamento",
             "Cartões revisados",
           ],
@@ -2251,6 +2251,7 @@ function App({ uid, exit }: any) {
         <section>
           {totals()}
           <h2>{p.name || "Estudante"}</h2>
+          <h3>Assinatura e acesso</h3>
           <Shop db={db} offer={offer} />
           <p>
             {p.goal} · {db ? "Conta online" : "Somente neste navegador"}
@@ -2507,6 +2508,8 @@ function App({ uid, exit }: any) {
       return (
         <section className="focus">
           <h2>Estuda Junto · Estudar agora</h2>
+          <p>Estude no seu ritmo com o cronômetro ou entre em uma sala para estudar com amigos.</p>
+          {!db && <p>Salas e sincronização entre aparelhos precisam de uma conta online. O cronômetro local continua disponível.</p>}
           <Rooms db={db} />
           {totals()}
           <p role="status">{sync}</p>
@@ -2671,10 +2674,11 @@ function App({ uid, exit }: any) {
       <button
         key={i}
         className={page === i ? "active" : ""}
+        aria-current={page === i ? "page" : undefined}
         onClick={() => go(i)}
       >
         <Icon />
-        {pages[i]}
+        {i === 8 ? "Caderno de erros" : i === 15 ? "Questões e histórico" : i === 12 ? "Foco e Estuda Junto" : i === 14 ? "Datas de provas" : pages[i]}
       </button>
     );
   }
@@ -2691,15 +2695,20 @@ function App({ uid, exit }: any) {
       {menu && <div className="shade" onClick={() => MenuOpen(false)} />}
       <aside>
         {logo}
-        {[0, 1, 3, 15, 11, 14].map(nav)}
-        <small>ESTUDOS</small>
-        {[12, 5, 6, 7, 8, 9, 10].map(nav)}
+        <small>PLANEJAMENTO</small>
+        {[0, 1, 11, 14].map(nav)}
+        <small>APRENDIZADO</small>
+        {[7, 8, 6, 5, 15].map(nav)}
+        <small>DESEMPENHO</small>
+        {[9, 10, 3].map(nav)}
+        <small>PRODUTIVIDADE</small>
+        {[12].map(nav)}
         <small>CONTA</small>
-        {[13, 4].map(nav)}
+        {[4, 13].map(nav)}
       </aside>
       <main>
         <header className="mobile">
-          <button aria-label="Menu" onClick={() => MenuOpen(true)}>
+          <button aria-label="Abrir menu de navegação" aria-expanded={menu} onClick={() => MenuOpen(true)}>
             <Menu />
           </button>
           {logo}
