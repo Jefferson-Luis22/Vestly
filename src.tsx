@@ -62,7 +62,6 @@ import {
   fitReviews,
   hm,
   minute,
-  validBackup,
   byDay,
   splitTime,
   norm,
@@ -1122,7 +1121,13 @@ function App({ uid, exit }: any) {
                       id="sub"
                       opts={subs}
                       v={sub}
-                      onChange={(e: any) => Sub(e.target.value)}
+                      value={sub}
+                      onChange={(e: any) => {
+                        const next = e.target.value;
+                        const topic = e.target.form?.elements.namedItem("topic") as HTMLInputElement | null;
+                        if (topic) topic.value = "";
+                        Sub(next);
+                      }}
                     />
                     {f("topic", "", t !== 2, {
                       list: "topics",
