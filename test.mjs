@@ -132,3 +132,14 @@ test("PDF sem assuntos inventados", () => {
   assert.deepEqual(checked(items, ["Biologia e Química"]), items.slice(0, 2));
   assert.deepEqual(checked(items, [""]), []);
 });
+import { due } from "./supabase/functions/worker/due.ts";
+test("mover invalida o aviso anterior", () => {
+  const d = {
+    zone: "America/Sao_Paulo",
+    rows: [{ id: "x", t: 1, start: "17:00", date: "2026-05-10", lead: "10" }],
+  };
+  assert.equal(due(d, Date.parse("2026-05-10T17:50Z")).length, 0);
+  assert.equal(due(d, Date.parse("2026-05-10T19:50Z")).length, 1);
+  d.rows[0].done = true;
+  assert.equal(due(d, Date.parse("2026-05-10T19:50Z")).length, 0);
+});

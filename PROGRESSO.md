@@ -5,3 +5,4 @@ Base 9093033, main limpa. Sem PR aberto na inspeção. feat/sugestoes-izadora te
 4. Rotina, bloqueios, prévia, replanejamento e desfazer imediato. Casos de janela de 30 e 8 min.
 5. PDF por Edge com limites de teste e validação literal. Teste de contrato sintético, sem uso pago.
 6. Salas via RPC e atualização a cada 20 segundos, ranking opcional. PGlite negou acesso após saída.
+7. Inscrição e worker restrito a teste, sem disparos. Horário movido validado com relógio controlado.

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Alerts, disconnect } from "./Alerts";
 import { Rooms } from "./Rooms";
 import React, { useState as state, useEffect as effect } from "react";
 import { createRoot } from "react-dom/client";
@@ -241,7 +242,10 @@ function Root() {
       <App
         key={uid}
         uid={uid}
-        exit={() => {
+        exit={async () => {
+          try {
+            await disconnect(db);
+          } catch {}
           if (db) db.auth.signOut({ scope: "local" });
           else U("");
           S("");
@@ -389,7 +393,7 @@ function App({ uid, exit }: any) {
     [sync, Sync] = state(""),
     [map, MapView] = state<any>(null),
     [data, D] = state<any>(null),
-    [page, P] = state(0),
+    [page, P] = state(new URLSearchParams(location.search).has("day") ? 1 : 0),
     [edit, E] = state<any>(null),
     [busy, B] = state(false),
     [error, Err] = state(""),
@@ -471,6 +475,10 @@ function App({ uid, exit }: any) {
         if (r?.error) throw r.error;
         if (!live) return;
         let d = (db ? r.data?.payload : get(uid)) || blank;
+        if (new URLSearchParams(location.search).get("day") === "later")
+          Note("Use Me lembra em 30 minutos para confirmar.");
+        if (new URLSearchParams(location.search).has("day"))
+          history.replaceState(null, "", location.pathname);
         D(d);
         V(r?.data?.version || 0);
         if (!d.p.ready) open(4);
@@ -597,10 +605,6 @@ function App({ uid, exit }: any) {
       .join(" · ");
     if (text) {
       Note(text);
-      if ("Notification" in window && Notification.permission === "granted")
-        try {
-          new Notification("Vestly", { body: text });
-        } catch {}
     }
   }, [now, data]);
   if (!data)
@@ -1037,22 +1041,6 @@ function App({ uid, exit }: any) {
                     </label>
                   ))}
                 </div>
-                {"Notification" in window && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      Notification.requestPermission().then((x) =>
-                        alert(
-                          x === "granted"
-                            ? "Avisos permitidos enquanto o app estiver aberto."
-                            : "Sem permissão.",
-                        ),
-                      )
-                    }
-                  >
-                    Permitir alertas do navegador
-                  </button>
-                )}
               </>
             ) : (
               <>
@@ -1091,6 +1079,15 @@ function App({ uid, exit }: any) {
                   })}
                 {t === 1 && (
                   <>
+                    <label>
+                      Lembrete
+                      <select name="lead" defaultValue={r.lead ?? ""}>
+                        <option value="">Desligado</option>
+                        <option value="0">Na hora</option>
+                        <option value="10">10 min antes</option>
+                        <option value="30">30 min antes</option>
+                      </select>
+                    </label>
                     {f("start", "08:00", true, { type: "time" })}
                     {sel("priority", ["Normal", "Alta", "Baixa"])}
                     {!r.id && num("repeat", "1", 1, true, 1, 52)}
@@ -1692,6 +1689,20 @@ function App({ uid, exit }: any) {
       rangePlan = plan.filter((x: any) => x.date >= a && x.date <= b);
     return (
       <>
+        <section>
+          <Alerts {...{ data, save, db }} />
+          <button
+            onClick={() =>
+              save({
+                ...data,
+                snooze: Date.now() + 1800000,
+                zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              })
+            }
+          >
+            Me lembra em 30 minutos
+          </button>
+        </section>
         <Planner {...{ db, data, save, subs, today }} />
         <section>
           <div className="line">

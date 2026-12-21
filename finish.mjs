@@ -16,7 +16,8 @@ write(
   `const name='vestly-'+${Date.now()},files=${JSON.stringify(files)}
 self.oninstall=e=>e.waitUntil(caches.open(name).then(c=>c.addAll(files)))
 self.onactivate=e=>e.waitUntil(caches.keys().then(a=>Promise.all(a.filter(k=>k.startsWith('vestly-')&&k!==name).map(k=>caches.delete(k)))))
-self.onfetch=e=>{if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope)) e.respondWith(caches.open(name).then(c=>c.match(e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)))}`,
+self.onfetch=e=>{if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope)) e.respondWith(caches.open(name).then(c=>c.match(e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)))}
+${read("push.js", "utf8")}`,
 );
 if (process.argv.includes("--portable")) {
   let html = read("dist/index.html", "utf8")
