@@ -29,6 +29,21 @@ const rpc = async (action, id = a) =>
       }),
     ])
   ).rows[0].v;
+const rooms = async (op, args = {}) =>
+  (await db.query("select rooms($1,$2) v", [op, JSON.stringify(args)])).rows[0]
+    .v;
+for (const title of ["A", "B"]) {
+  const room = await rooms("create", { title, nick: "Um" });
+  await rooms("privacy", {
+    room,
+    visible: false,
+    subject: false,
+    ranking: true,
+  });
+}
+await db.exec(
+  "reset role;update vestly_private.members set since=now()-interval '1 day';set role authenticated",
+);
 assert.equal((await rpc("start")).id, a);
 assert.equal((await rpc("start", b)).id, a);
 for (const m of [20, 15]) {
@@ -45,4 +60,14 @@ assert.equal(rows.length, 2);
 assert.equal(Math.round(rows[0].min), 35);
 assert.equal(rows[1].done, true);
 console.log("Sessão exclusiva e conclusão repetida OK");
+const list = await rooms("list");
+for (const { room } of list)
+  assert((await rooms("view", { room }))[0].seconds >= 0);
+const { room, code } = list[0];
+await db.exec(`set app.uid='${b}'`);
+await rooms("join", { code, nick: "Dois" });
+assert.equal((await rooms("list"))[0].code, null);
+await rooms("leave", { room });
+await assert.rejects(rooms("view", { room }));
+console.log("Salas privadas OK");
 await db.close();

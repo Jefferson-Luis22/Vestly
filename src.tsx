@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Rooms } from "./Rooms";
 import React, { useState as state, useEffect as effect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
@@ -2403,6 +2404,7 @@ function App({ uid, exit }: any) {
       return (
         <section className="focus">
           <h2>Estuda Junto · Estudar agora</h2>
+          <Rooms db={db} />
           {totals()}
           <p role="status">{sync}</p>
           <small>{timer?.topic || "SESSÃO DE ESTUDO"}</small>
