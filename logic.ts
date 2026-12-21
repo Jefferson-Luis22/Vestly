@@ -14,15 +14,25 @@ export function score(a: any[]) {
     correct = 0,
     min = 0;
   for (let r of a) {
-    total += +r.total || 0;
-    correct += +r.hit || 0;
-    min += +r.min || 0;
+    if (
+      numeric(r.total) &&
+      numeric(r.hit) &&
+      Number.isSafeInteger(+r.total) &&
+      Number.isSafeInteger(+r.hit) &&
+      +r.total > 0 &&
+      +r.hit >= 0 &&
+      +r.hit <= +r.total
+    ) {
+      total += +r.total;
+      correct += +r.hit;
+    }
+    if (numeric(r.min) && +r.min > 0) min += +r.min;
   }
   return {
     total,
     correct,
     min,
-    rate: total ? Math.round((100 * correct) / total) : null,
+    rate: total ? (100 * correct) / total : null,
   };
 }
 export function interval(previous: number, grade: number) {
@@ -34,4 +44,136 @@ export function interval(previous: number, grade: number) {
           grade === 2 ? 3 : 5,
           Math.round(previous * (grade === 2 ? 2 : 3)),
         );
+}
+function numeric(x: unknown) {
+  return (
+    (typeof x === "number" ||
+      (typeof x === "string" && /^\d+(\.\d+)?$/.test(x.trim()))) &&
+    Number.isFinite(Number(x))
+  );
+}
+export const norm = (x: unknown) =>
+  String(x ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("pt-BR");
+export const percent = (x: number | null) =>
+  x == null
+    ? "—"
+    : x.toLocaleString("pt-BR", {
+        maximumFractionDigits: 3,
+        roundingMode: "trunc",
+      } as Intl.NumberFormatOptions) + "%";
+export const bands = [90, 75, 60, 40, 0],
+  volumes = [50, 30, 10, 1, 0];
+export function level(s: ReturnType<typeof score>) {
+  const i = s.total < 10 ? 5 : bands.findIndex((v) => s.rate! >= v);
+  return {
+    color: ["#169867", "#3979cf", "#9561ce", "#c29a1d", "#e48335", "#8995a7"][
+      i
+    ],
+    label: [
+      "Excelente desempenho",
+      "Consolidando",
+      "Em evolução",
+      "Precisa de reforço",
+      "Prioridade de estudo",
+      "",
+    ][i],
+    volume: [
+      "Avaliação mais consistente",
+      "Avaliação intermediária",
+      "Avaliação inicial",
+      "Coletando dados",
+      "Ainda não avaliado",
+    ][volumes.findIndex((v) => s.total >= v)],
+  };
+}
+export function dates(
+  mode: string,
+  today: string,
+  start: string,
+  end: string,
+  first: string,
+) {
+  const m = today.slice(0, 8) + "01",
+    last = shift(m, -1),
+    prev = last.slice(0, 8) + "01";
+  if (mode === "Este mês")
+    return [
+      m,
+      today,
+      prev,
+      [prev.slice(0, 8) + today.slice(-2), last].sort()[0],
+    ];
+  if (mode === "Mês anterior")
+    return [prev, last, shift(prev, -1).slice(0, 8) + "01", shift(prev, -1)];
+  if (mode === "Todo o período") return [first, today, "", ""];
+  if (+mode) {
+    start = shift(today, 1 - Number(mode));
+    end = today;
+  }
+  if (!start || !end || start > end) return [];
+  return [
+    start,
+    end,
+    shift(start, (Date.parse(start) - Date.parse(end)) / 86400000 - 1),
+    shift(start, -1),
+  ];
+}
+type Row = {
+  t: number;
+  id: string;
+  sub?: string;
+  topic?: string;
+  date: string;
+  kind?: number;
+  min?: number;
+  hit?: number;
+  total?: number;
+};
+export function groups(
+  rows: Row[],
+  subjects: Record<string, string>,
+  range: string[],
+) {
+  const map = new Map<string, { sub: string; topic: string; items: Row[] }>();
+  function add(sub: string, topic: string, r?: Row) {
+    const key = JSON.stringify([norm(sub), norm(topic)]);
+    if (!map.has(key))
+      map.set(key, { sub: sub.trim(), topic: topic.trim(), items: [] });
+    if (r) map.get(key)!.items.push(r);
+  }
+  for (const r of rows)
+    if (typeof r.sub === "string" && r.sub && [1, 2, 5, 6, 7, 16].includes(r.t))
+      add(r.sub, typeof r.topic === "string" ? r.topic : "", r);
+  for (const [s, v] of Object.entries(subjects))
+    for (const x of v.split(",")) if (x) add(s, x);
+  const [a, b, c, d] = range;
+  return [...map.values()].map((g) => {
+    const list = g.items.filter((r) => r.t === 2),
+      current = g.items.filter((r) => r.date >= a && r.date <= b);
+    const now = score(current.filter((r) => r.t === 2)),
+      before = score(list.filter((r) => r.date >= c && r.date <= d));
+    return {
+      ...g,
+      ...now,
+      current,
+      before,
+      delta:
+        now.total >= 10 && before.total >= 10 ? now.rate! - before.rate! : null,
+      ...level(now),
+    };
+  });
+}
+export function collision(rows: any[], r: any) {
+  const start = (x: any) => Date.parse(x.date + "T" + x.start + "Z") / 60000;
+  return rows.some(
+    (x) =>
+      x.t === 1 &&
+      !x.archived &&
+      x.id !== r.id &&
+      start(x) < start(r) + Number(r.min) &&
+      start(r) < start(x) + Number(x.min),
+  );
 }

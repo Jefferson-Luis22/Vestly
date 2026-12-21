@@ -50,7 +50,16 @@ import "katex/dist/katex.min.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { logo, Mountain } from "./art";
-import { dateKey, shift, score, interval } from "./logic";
+import { Dominio } from "./Dominio";
+import {
+  norm,
+  percent,
+  collision,
+  dateKey,
+  shift,
+  score,
+  interval,
+} from "./logic";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const db = url && key ? createClient(url, key) : null,
@@ -144,7 +153,7 @@ const time = (m: number) =>
     m >= 60
       ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
       : m + "min",
-  pct = (v: any) => (v == null ? "—" : v + "%"),
+  pct = (v: any) => percent(v),
   br = (s: string) => s?.split("-").reverse().join("/"),
   uniq = (a: any[]) => Array.from(new Set(a.filter(Boolean)));
 const fields: any = {
@@ -293,7 +302,9 @@ function Root() {
             <>
               {!db && <small>MODO LOCAL</small>}
               {(!db || mode === "Entrar" || mode === "Cadastrar") && (
-                <p><strong>{offer}</strong></p>
+                <p>
+                  <strong>{offer}</strong>
+                </p>
               )}
               <h2>
                 {!db
@@ -365,7 +376,8 @@ const indicators = [
   "Conteúdos",
 ];
 function App({ uid, exit }: any) {
-  const [data, D] = state<any>(null),
+  const [map, MapView] = state<any>(null),
+    [data, D] = state<any>(null),
     [page, P] = state(0),
     [edit, E] = state<any>(null),
     [busy, B] = state(false),
@@ -640,6 +652,8 @@ function App({ uid, exit }: any) {
     }
     if (+f.hit > +f.total || (+f.total && !f.hit))
       return alert("Informe os acertos entre zero e o total.");
+    if (t === 2 && !+f.min && !+f.total)
+      return alert("Informe tempo ou questões.");
     let image = edit.image;
     if (f.photo?.size) {
       if (
@@ -665,6 +679,27 @@ function App({ uid, exit }: any) {
     if (!edit.id && t === 1)
       for (let i = 1; i < +f.repeat; i++)
         add.push({ ...r, id: crypto.randomUUID(), date: shift(f.date, i * 7) });
+    if (t === 1) {
+      if (add.some((x) => collision(plan, x)))
+        return alert("Horário ocupado. Escolha outro horário ou dia.");
+      if (
+        r.reinforce &&
+        (new Date(r.date + "T" + r.start).getTime() < Date.now() ||
+          !confirm(
+            r.sub +
+              " · " +
+              r.topic +
+              " · " +
+              r.date +
+              " às " +
+              r.start +
+              " · " +
+              r.min +
+              " min. Confirmar reforço?",
+          ))
+      )
+        return alert("Escolha um horário futuro para confirmar.");
+    }
     if (t === 9 && f.weights) {
       let w = f.weights
         .split(";")
@@ -707,6 +742,10 @@ function App({ uid, exit }: any) {
         rows: [...add, ...rows.filter((x: any) => x.id !== r.id)],
       })
     ) {
+      if (t === 1 && r.reinforce) {
+        Y(r.date);
+        go(1);
+      }
       if (edit.running) tick(null);
       if (t === 2) {
         go(15);
@@ -850,7 +889,7 @@ function App({ uid, exit }: any) {
                       v={sub}
                       onChange={(e: any) => Sub(e.target.value)}
                     />
-                    {f("topic", "", true, {
+                    {f("topic", "", t !== 2, {
                       list: "topics",
                       placeholder: "Digite ou selecione",
                     })}
@@ -882,7 +921,15 @@ function App({ uid, exit }: any) {
                     {!r.id && num("repeat", "1", 1, true, 1, 52)}
                   </>
                 )}
-                {[1, 2, 9].includes(t) && num("min", "", 1, true, 1, 1440)}
+                {[1, 2, 9].includes(t) &&
+                  num(
+                    "min",
+                    t === 2 ? "0" : "",
+                    t === 2 ? 0 : 1,
+                    true,
+                    1,
+                    1440,
+                  )}
                 {[2, 9].includes(t) && (
                   <div className="two">
                     {num("total", "", 0, t === 9)}
@@ -1193,9 +1240,53 @@ function App({ uid, exit }: any) {
       </div>
     );
   }
+  function domain(compact = false) {
+    return (
+      <Dominio
+        {...{ rows, subs, subjects, today, open, uid, compact }}
+        initial={map}
+        show={() => {
+          MapView({});
+          go(3);
+        }}
+        schedule={(g: any) => {
+          const same = (x: any) =>
+            norm(x.sub) === norm(g.sub) && norm(x.topic) === norm(g.topic);
+          const existing = plan.find(
+            (x: any) => !x.done && same(x) && x.reinforce,
+          );
+          if (
+            existing &&
+            !confirm(
+              "Reforço em " +
+                existing.date +
+                " às " +
+                existing.start +
+                ". Reagendar? Cancelar para ver revisão.",
+            )
+          ) {
+            Y(existing.date);
+            go(1);
+            return;
+          }
+          open(
+            1,
+            existing || {
+              sub: g.sub,
+              topic: g.topic,
+              min: 30,
+              reinforce: true,
+              reviewId: reviews.find(same)?.id,
+            },
+          );
+        }}
+      />
+    );
+  }
   function home() {
     return (
       <>
+        {domain(true)}
         <div className="hero">
           <Mountain />
           <div>
@@ -1914,7 +2005,26 @@ function App({ uid, exit }: any) {
   function content() {
     if (page === 0) return home();
     if (page === 1) return agenda();
-    if (page === 3) return report();
+    if (page === 3)
+      return (
+        <>
+          <div className="line">
+            <button
+              className={!map ? "primary" : ""}
+              onClick={() => MapView(null)}
+            >
+              Visão geral
+            </button>
+            <button
+              className={map ? "primary" : ""}
+              onClick={() => MapView({})}
+            >
+              Mapa de Domínio
+            </button>
+          </div>
+          {map ? domain() : report()}
+        </>
+      );
     if (page === 4) return profile();
     if (page === 5) return flash();
     if (page === 7)
@@ -1968,6 +2078,14 @@ function App({ uid, exit }: any) {
                             {next ? " · Revisão " + br(next.date) : ""}
                           </small>
                         </div>
+                        <button
+                          onClick={() => {
+                            MapView({ sub: s, topic: x });
+                            go(3);
+                          }}
+                        >
+                          Desempenho
+                        </button>
                         <button
                           onClick={() =>
                             open(7, status || { sub: s, topic: x })
@@ -2095,19 +2213,8 @@ function App({ uid, exit }: any) {
               <p>{base}</p>
               {qr && <img src={qr} />}
               <button onClick={() => share(base, true)}>Copiar link</button>
-              <button
-                onClick={() =>
-                  share(invitation)
-                }
-              >
-                Compartilhar
-              </button>
-              <a
-                href={
-                  "https://wa.me/?text=" +
-                  encodeURIComponent(invitation)
-                }
-              >
+              <button onClick={() => share(invitation)}>Compartilhar</button>
+              <a href={"https://wa.me/?text=" + encodeURIComponent(invitation)}>
                 WhatsApp
               </a>
             </>

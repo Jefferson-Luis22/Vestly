@@ -18,3 +18,59 @@ test("repetição", () =>
     [0, 1, 2, 3].map((x) => interval(4, x)),
     [1, 5, 8, 12],
   ));
+import { dates, level, groups, collision } from "./logic.ts";
+test("limiares e dados inválidos", () => {
+  for (const [v, i] of [
+    [9, 3],
+    [10, 2],
+    [29, 2],
+    [30, 1],
+    [49, 1],
+    [50, 0],
+  ])
+    assert.equal(
+      level(score([{ total: v, hit: 0 }])).volume,
+      [
+        "Avaliação mais consistente",
+        "Avaliação intermediária",
+        "Avaliação inicial",
+        "Coletando dados",
+      ][i],
+    );
+  for (const n of [40, 60, 75, 90])
+    assert.notEqual(
+      level(score([{ total: 10000, hit: n * 100 - 1 }])).label,
+      level(score([{ total: 10000, hit: n * 100 }])).label,
+    );
+  for (const hit of [null, "", false, -1, 11, 1.1, undefined])
+    assert.equal(score([{ total: 10, hit, min: 5 }]).rate, null);
+  assert.equal(score([{ total: 10, hit: 0 }]).rate, 0);
+});
+test("intervalos, homônimos, teoria e cartões", () => {
+  const r = dates("Este mês", "2024-03-31");
+  assert.deepEqual(r, ["2024-03-01", "2024-03-31", "2024-02-01", "2024-02-29"]);
+  let row = { sub: "A", topic: "X", t: 2, date: r[0], total: 20, hit: 15 };
+  const g = groups(
+    [
+      row,
+      { ...row, date: r[2], topic: " x ", hit: 8 },
+      { ...row, sub: "B", total: 2, hit: 2 },
+      { ...row, topic: "", hit: 16 },
+      { ...row, t: 16, kind: 5 },
+    ],
+    { A: "Y" },
+    r,
+  );
+  assert.equal(g[0].delta, 35);
+  assert.equal(g[1].volume, "Coletando dados");
+  assert.equal(g[2].rate, 80);
+  assert.equal(g[3].rate, null);
+  assert.equal(
+    collision([{ t: 1, id: 1, date: r[0], start: "23:50", min: 30 }], {
+      date: "2024-03-02",
+      start: "00:10",
+      min: 15,
+    }),
+    true,
+  );
+});

@@ -1,1 +1,2 @@
 Base 9093033, main limpa. Sem PR aberto na inspeção. feat/sugestoes-izadora tem um commit independente (relatórios, transferências e cartões), sem merge. Node 24, npm ci com cache gravável, check, testes e build de referência passaram. Documento único com controle otimista e timer local. Pages publica main. Nenhuma mudança remota de banco autorizada.
+1. Mapa, cálculo, filtros e reforço. Teste sintético mapa.mjs em Chromium a 320, 390, 430 e 1340 px passou.
