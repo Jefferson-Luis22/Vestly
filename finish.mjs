@@ -2,6 +2,7 @@ import {
   readFileSync as read,
   writeFileSync as write,
   readdirSync,
+  copyFileSync,
 } from "node:fs";
 write(
   "dist/index.html",
@@ -10,6 +11,9 @@ write(
     'href="./manifest.webmanifest"',
   ),
 );
+for (const file of ["manifest.webmanifest", "192.png", "512.png"]) {
+  copyFileSync("supabase/public/" + file, "dist/" + file);
+}
 let files = [
   "./",
   "index.html",
@@ -23,7 +27,7 @@ write(
   `const name='vestly-'+${Date.now()},files=${JSON.stringify(files)}
 self.oninstall=e=>e.waitUntil(caches.open(name).then(c=>c.addAll(files)))
 self.onactivate=e=>e.waitUntil(caches.keys().then(a=>Promise.all(a.filter(k=>k.startsWith('vestly-')&&k!==name).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))
-self.onfetch=e=>{if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope)) e.respondWith(caches.open(name).then(c=>c.match(e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)))}
+self.onfetch=e=>{if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope)) e.respondWith(caches.open(name).then(async c=>{if(e.request.mode==='navigate'){try{const r=await fetch(e.request,{cache:'no-store'});if(r.ok)return r}catch{}return (await c.match('index.html'))||Response.error()}return (await c.match(e.request,{ignoreSearch:true}))||fetch(e.request)}))}
 ${read("push.js", "utf8")}`,
 );
 if (process.argv.includes("--portable")) {
