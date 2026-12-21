@@ -235,7 +235,9 @@ function Root() {
       location.hash.includes("type=recovery") ? "Nova senha" : "Entrar",
     ),
     [msg, S] = state(""),
-    [info, I] = state(false);
+    [info, I] = state(false),
+    [busyAuth, Busy] = state(false);
+  const pending = React.useRef(false);
   effect(() => {
     if (!db) return;
     let sub = db.auth.onAuthStateChange((event, s) => {
@@ -260,30 +262,49 @@ function Root() {
         }}
       />
     );
-  async function auth(e: any) {
+  async function auth(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    let { email, password }: any = Object.fromEntries(new FormData(e.target));
+    if (!db || pending.current) return;
+    pending.current = true;
+    Busy(true);
+    const action = mode;
+    const data = new FormData(e.currentTarget);
+    const email = String(data.get("email") || "").trim();
+    const password = String(data.get("password") || "");
     S("Aguarde…");
     try {
-      let r =
-        mode === "Cadastrar"
-          ? await db.auth.signUp({
-              email,
-              password,
-              options: { emailRedirectTo: base },
-            })
-          : mode === "Recuperar senha"
-            ? await db.auth.resetPasswordForEmail(email, { redirectTo: base })
-            : mode === "Nova senha"
-              ? await db.auth.updateUser({ password })
-              : await db.auth.signInWithPassword({ email, password });
+      const r = action === "Cadastrar"
+        ? await db.auth.signUp({ email, password, options: { emailRedirectTo: base } })
+        : action === "Recuperar senha"
+          ? await db.auth.resetPasswordForEmail(email, { redirectTo: base })
+          : action === "Nova senha"
+            ? await db.auth.updateUser({ password })
+            : await db.auth.signInWithPassword({ email, password });
       if (r.error) throw r.error;
-      S(mode === "Entrar" ? "" : "Confira seu e-mail ou entre com sua senha.");
+      S(action === "Cadastrar" ? "Confira seu e-mail para confirmar o cadastro."
+        : action === "Recuperar senha" ? "Se a conta existir, confira seu e-mail para recuperar a senha."
+        : action === "Nova senha" ? "Senha atualizada." : "");
       M("Entrar");
-    } catch {
-      S(
-        "Confira seus dados, a confirmação do e-mail e a conexão. Tente novamente.",
-      );
+    } catch (error: any) {
+      const messages: Record<string, string> = {
+        invalid_credentials: "E-mail ou senha incorretos.",
+        email_not_confirmed: "Confirme seu e-mail antes de entrar.",
+        email_address_not_authorized: "O serviço de e-mail não permite este destinatário. Contate o suporte.",
+        over_email_send_rate_limit: "Limite de envio de e-mails atingido. Aguarde antes de tentar novamente.",
+        over_request_rate_limit: "Muitas tentativas. Aguarde e tente novamente.",
+        weak_password: "Escolha uma senha mais forte.",
+        signup_disabled: "O cadastro está temporariamente indisponível.",
+        email_provider_disabled: "O cadastro por e-mail está indisponível.",
+        validation_failed: "Confira o formato dos dados informados.",
+        otp_expired: "O link expirou. Solicite outro.",
+        same_password: "Escolha uma senha diferente da anterior."
+      };
+      S(messages[error?.code] || (error?.name === "AuthRetryableFetchError"
+        ? "Não foi possível conectar. Verifique sua internet."
+        : "Não foi possível concluir a solicitação. Tente novamente ou contate o suporte."));
+    } finally {
+      pending.current = false;
+      Busy(false);
     }
   }
   return (
@@ -335,23 +356,26 @@ function Root() {
                     : mode}
               </h2>
               {db ? (
-                <form onSubmit={auth}>
+                <>
+                <form key={mode} onSubmit={auth}>
                   {mode !== "Nova senha" && (
                     <F id="email" type="email" required />
                   )}
                   {mode !== "Recuperar senha" && (
                     <F id="password" type="password" minLength={8} required />
                   )}
-                  <button className="primary">
+                  <button type="submit" disabled={busyAuth} className="primary">
                     {mode}
                     <ArrowRight />
                   </button>
-                  {msg}
+                </form>
+                  <p role="status" aria-live="polite">{msg}</p>
                   {["Entrar", "Cadastrar", "Recuperar senha"]
                     .filter((x) => x !== mode)
                     .map((x) => (
                       <button
                         type="button"
+                        disabled={busyAuth}
                         key={x}
                         onClick={() => {
                           M(x);
@@ -361,7 +385,7 @@ function Root() {
                         {x}
                       </button>
                     ))}
-                </form>
+                </>
               ) : (
                 <>
                   <p>
