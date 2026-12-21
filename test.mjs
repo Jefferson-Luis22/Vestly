@@ -85,3 +85,19 @@ test("pausa e meia-noite", () => {
     [10, 25],
   );
 });
+import { reconcile } from "./logic.ts";
+test("erros parciais e reenvio", () => {
+  const r = {
+    id: "s",
+    t: 2,
+    total: 20,
+    hit: 16,
+    details: [{ id: "x", front: "?", back: "!" }],
+  };
+  const a = reconcile(reconcile([], r, "d"), r, "d");
+  assert.equal(a.find((x) => x.general).remaining, 3);
+  assert.equal(a.filter((x) => x.t === 5).length, 1);
+  assert.equal(score(a).total, 20);
+  const b = reconcile([], { ...r, total: 1, hit: 0 }, "d");
+  assert.equal(b.filter((x) => x.t === 6).length, 1);
+});

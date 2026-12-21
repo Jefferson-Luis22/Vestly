@@ -50,6 +50,8 @@ import "katex/dist/katex.min.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { logo, Mountain } from "./art";
+import { Practice } from "./Practice";
+import { reconcile } from "./logic";
 import { Dominio } from "./Dominio";
 import {
   byDay,
@@ -582,7 +584,7 @@ function App({ uid, exit }: any) {
     all = (t: number) => rows.filter((r: any) => r.t === t),
     plan = all(1),
     sessions = byDay(all(2)),
-    cards = all(5),
+    cards = all(5).filter((x: any) => x.back),
     reviews = all(6),
     hist = all(16),
     tests = all(9),
@@ -849,7 +851,7 @@ function App({ uid, exit }: any) {
         w.reduce((v: number, a: number[]) => v + a[1], 0)
       ).toFixed(2);
     }
-    if (t === 2 && f.review)
+    if (t === 2 && f.review && +f.hit >= +f.total)
       add.push({
         t: 6,
         id: crypto.randomUUID(),
@@ -869,7 +871,13 @@ function App({ uid, exit }: any) {
     if (
       await save({
         ...data,
-        rows: [...add, ...rows.filter((x: any) => x.id !== r.id)],
+        rows:
+          t === 2 &&
+          (+r.total > +r.hit ||
+            r.details ||
+            rows.some((x: any) => x.general === r.id))
+            ? reconcile(rows, r, shift(r.date, intervals[0]))
+            : [...add, ...rows.filter((x: any) => x.id !== r.id)],
       })
     ) {
       if (t === 1 && r.reinforce) {
@@ -1305,6 +1313,65 @@ function App({ uid, exit }: any) {
               </>
             )}
             {r.image && r.t === 10 && <img src={r.image} />}
+            {r.t === 2 && +r.total > +r.hit && (
+              <>
+                <p>
+                  {+r.total - +r.hit} erros · {r.details?.length || 0}{" "}
+                  detalhados
+                </p>
+                {(!r.details || r.details.length < +r.total - +r.hit) && (
+                  <button
+                    onClick={() => {
+                      const front = prompt("Qual foi a dúvida?");
+                      if (!front?.trim()) return;
+                      const back = prompt(
+                        "Correção (deixe vazio para completar depois)",
+                      );
+                      if (back === null) return;
+                      save({
+                        ...data,
+                        rows: reconcile(
+                          rows,
+                          {
+                            ...r,
+                            details: [
+                              ...(r.details || []),
+                              { id: crypto.randomUUID(), front, back },
+                            ],
+                          },
+                          today,
+                        ),
+                      });
+                    }}
+                  >
+                    O que você quer revisar?
+                  </button>
+                )}
+              </>
+            )}
+            {r.t === 6 && (
+              <>
+                <p>
+                  {r.remaining ? r.remaining + " erros para revisar" : r.back}
+                </p>
+                <button
+                  onClick={() =>
+                    open(
+                      1,
+                      plan.find((x: any) => !x.done && x.reviewId === r.id) || {
+                        reviewId: r.id,
+                        reinforce: true,
+                        sub: r.sub,
+                        topic: r.topic,
+                        min: 30,
+                      },
+                    )
+                  }
+                >
+                  Escolher horário
+                </button>
+              </>
+            )}
             {r.t === 6 && (
               <div className="line">
                 {["Esqueci", "Parcial", "Com esforço", "Dominei"].map(
@@ -1915,6 +1982,13 @@ function App({ uid, exit }: any) {
       logs = hist.filter((x: any) => x.kind === 5);
     return (
       <>
+        {all(5)
+          .filter((x: any) => !x.back)
+          .map((x: any) => (
+            <button key={x.id} onClick={() => open(5, x)}>
+              Completar verso · {x.front}
+            </button>
+          ))}
         {chosen ? (
           <section>
             <header>
@@ -2405,6 +2479,19 @@ function App({ uid, exit }: any) {
               .map((x: any) => ({ day: br(x.date), v: +x.grade })),
             "Notas registradas",
           )}
+        {(page === 8 || page === 15) && (
+          <Practice
+            subs={subs}
+            questions={all(17)}
+            add={(q: any) => save({ ...data, rows: [q, ...rows] })}
+            answer={(r: any) =>
+              save({
+                ...data,
+                rows: reconcile(rows, { ...r, date: today }, today),
+              })
+            }
+          />
+        )}
         {page === 8 && (
           <section>
             {uniq(source.map((x: any) => x.level)).map((x) => (

@@ -206,3 +206,45 @@ export function byDay(rows: any[]) {
       : [r],
   );
 }
+export function reconcile(rows: any[], r: any, due: string) {
+  const mistakes = Math.max(0, score([r]).total - score([r]).correct);
+  const details = (r.details || []).slice(0, mistakes);
+  const next = rows.filter((x) => x.id !== r.id && x.general !== r.id);
+  if (mistakes > details.length) {
+    const old = rows.find((x) => x.general === r.id);
+    next.push({
+      id: "general-" + r.id,
+      date: due,
+      index: 0,
+      ...old,
+      t: 6,
+      sub: r.sub,
+      topic: r.topic,
+      general: r.id,
+      remaining: mistakes - details.length,
+    });
+  }
+  for (const detail of details) {
+    const source = r.question || detail.id;
+    for (const t of [5, 6]) {
+      const id = t === 5 ? "card-" + source : "review-" + detail.id;
+      const old = next.find((x) => x.id === id);
+      if (!old)
+        next.push({
+          id,
+          t,
+          source,
+          attempt: r.id,
+          date: due,
+          index: 0,
+          sub: r.sub,
+          topic: r.topic,
+          front: detail.front,
+          back: detail.back,
+          deck: "Praticar",
+        });
+      else if (!old.back && detail.back) old.back = detail.back;
+    }
+  }
+  return [r, ...next];
+}
