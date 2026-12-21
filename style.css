@@ -672,3 +672,55 @@ img {
     display: none;
   }
 }
+.domain,
+.mapgrid,
+.mapgrid > div {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.domain summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 10px 0;
+}
+.domain h3 {
+  margin: 12px 0;
+}
+.topicbar {
+  display: grid;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  padding: 12px 6px;
+  border-bottom: 1px solid var(--edge);
+}
+.heat {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+.heat button {
+  padding: 6px 0;
+  min-height: 36px;
+  border: 1px solid var(--edge);
+}
+:focus-visible {
+  outline: 3px solid #548ce4;
+  outline-offset: 2px;
+}
+@media (min-width: 1050px) {
+  .mapgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

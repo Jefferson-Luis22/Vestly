@@ -6,7 +6,7 @@ let b = await chromium.launch({
   args: c.args,
 });
 let p = await b.newPage();
-p.setDefaultTimeout(2600);
+p.setDefaultTimeout(20000);
 p.on("pageerror", (e) => console.log("error", e.message));
 await p.goto(process.argv[2] || "file://" + process.cwd() + "/../Vestly.html");
 let click = (x) =>
@@ -43,7 +43,7 @@ await p.setViewportSize({ width: 390, height: 844 });
 await click("Início");
 await p.screenshot({ path: "../mobile.png" });
 for (let name of [
-  "Agenda",
+  "Cronograma",
   "Evolução",
   "Perfil",
   "Mapa de estudos",

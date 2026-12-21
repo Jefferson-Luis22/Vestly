@@ -1,0 +1,66 @@
+name: Validar Vestly
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  aplicativo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: Navegador local
+        run: |
+          python3 -m http.server 4197 -d dist --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export APP_URL=http://127.0.0.1:4197
+          node mapa.mjs
+          node verify.mjs "$APP_URL"
+          node offline.mjs "$APP_URL"
+      - name: Contas com requests interceptados
+        env:
+          VITE_SUPABASE_URL: https://vestly-test.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_mock
+        run: |
+          npm run build
+          python3 -m http.server 4179 -d dist --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          node contas.mjs
+          mv dist "$RUNNER_TEMP/mock"
+  banco:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node database.mjs
+      - run: LEGACY=1 node database.mjs
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - run: supabase start
+      - run: supabase db push --local --dry-run
+      - run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/ops/check.sql
+      - run: bash supabase/ops/test-local.sh
+  funcoes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.5.6
+      - run: deno check --no-config --no-lock supabase/functions/*/index.ts
+      - run: bash -n supabase/ops/preview.sh
+      - uses: docker://rhysd/actionlint:1.7.9

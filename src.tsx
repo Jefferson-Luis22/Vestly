@@ -1,4 +1,7 @@
 /// <reference types="vite/client" />
+import { Shop } from "./Shop";
+import { Alerts, disconnect } from "./Alerts";
+import { Rooms } from "./Rooms";
 import React, { useState as state, useEffect as effect } from "react";
 import { createRoot } from "react-dom/client";
 import { createClient } from "@supabase/supabase-js";
@@ -50,12 +53,31 @@ import "katex/dist/katex.min.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { logo, Mountain } from "./art";
-import { dateKey, shift, score, interval } from "./logic";
+import { Planner } from "./Planner";
+import { fits } from "./logic";
+import { Practice } from "./Practice";
+import { reconcile } from "./logic";
+import { Dominio } from "./Dominio";
+import {
+  fitReviews,
+  hm,
+  minute,
+  byDay,
+  splitTime,
+  norm,
+  percent,
+  collision,
+  dateKey,
+  shift,
+  score,
+  interval,
+} from "./logic";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const db = url && key ? createClient(url, key) : null,
   base = location.href.split(/[?#]/)[0];
-const offer = "Acesso vitalício por R$ 159,90 em pagamento único.";
+const offer =
+  "R$ 159,90 em pagamento único. Acesso vitalício a todas as funcionalidades na sua conta pessoal. Sem mensalidade e sem renovação automática.";
 const invitation = `Vamos estudar juntos? Conheça o Vestly! ${offer} ${base}`;
 const subjects: any = {
   Matemática:
@@ -75,7 +97,7 @@ const subjects: any = {
 };
 const pages = [
   "Início",
-  "Agenda",
+  "Cronograma",
   "Registrar",
   "Evolução",
   "Perfil",
@@ -141,10 +163,14 @@ function file(data: any, name = "vestly.json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 const time = (m: number) =>
-    m >= 60
-      ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
-      : m + "min",
-  pct = (v: any) => (v == null ? "—" : v + "%"),
+    !Number.isFinite(m)
+      ? "—"
+      : !Number.isInteger(m)
+        ? time(Math.round(m))
+        : m >= 60
+          ? Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "min" : "")
+          : m + "min",
+  pct = (v: any) => percent(v),
   br = (s: string) => s?.split("-").reverse().join("/"),
   uniq = (a: any[]) => Array.from(new Set(a.filter(Boolean)));
 const fields: any = {
@@ -159,7 +185,7 @@ const fields: any = {
   topic: "Conteúdo",
   date: "Data",
   min: "Minutos",
-  total: "Questões externas",
+  total: "Número de questões",
   hit: "Acertos",
   note: "Observações",
   level: "Dificuldade",
@@ -177,7 +203,7 @@ const fields: any = {
   kind: "Indicador",
   amount: "Meta",
   until: "Até",
-  spacing: "Intervalos em dias",
+  spacing: "Intervalos das revisões (dias)",
   remind: "Aviso diário no app aberto",
   theme: "Tema",
   text: "Detalhes",
@@ -208,7 +234,9 @@ function Root() {
       location.hash.includes("type=recovery") ? "Nova senha" : "Entrar",
     ),
     [msg, S] = state(""),
-    [info, I] = state(false);
+    [info, I] = state(false),
+    [busyAuth, Busy] = state(false);
+  const pending = React.useRef(false);
   effect(() => {
     if (!db) return;
     let sub = db.auth.onAuthStateChange((event, s) => {
@@ -223,37 +251,59 @@ function Root() {
       <App
         key={uid}
         uid={uid}
-        exit={() => {
+        exit={async () => {
+          try {
+            await disconnect(db);
+          } catch {}
           if (db) db.auth.signOut({ scope: "local" });
           else U("");
           S("");
         }}
       />
     );
-  async function auth(e: any) {
+  async function auth(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    let { email, password }: any = Object.fromEntries(new FormData(e.target));
+    if (!db || pending.current) return;
+    pending.current = true;
+    Busy(true);
+    const action = mode;
+    const data = new FormData(e.currentTarget);
+    const email = String(data.get("email") || "").trim();
+    const password = String(data.get("password") || "");
     S("Aguarde…");
     try {
-      let r =
-        mode === "Cadastrar"
-          ? await db.auth.signUp({
-              email,
-              password,
-              options: { emailRedirectTo: base },
-            })
-          : mode === "Recuperar senha"
-            ? await db.auth.resetPasswordForEmail(email, { redirectTo: base })
-            : mode === "Nova senha"
-              ? await db.auth.updateUser({ password })
-              : await db.auth.signInWithPassword({ email, password });
+      const r = action === "Cadastrar"
+        ? await db.auth.signUp({ email, password, options: { emailRedirectTo: base } })
+        : action === "Recuperar senha"
+          ? await db.auth.resetPasswordForEmail(email, { redirectTo: base })
+          : action === "Nova senha"
+            ? await db.auth.updateUser({ password })
+            : await db.auth.signInWithPassword({ email, password });
       if (r.error) throw r.error;
-      S(mode === "Entrar" ? "" : "Confira seu e-mail ou entre com sua senha.");
+      S(action === "Cadastrar" ? "Confira seu e-mail para confirmar o cadastro."
+        : action === "Recuperar senha" ? "Se a conta existir, confira seu e-mail para recuperar a senha."
+        : action === "Nova senha" ? "Senha atualizada." : "");
       M("Entrar");
-    } catch {
-      S(
-        "Confira seus dados, a confirmação do e-mail e a conexão. Tente novamente.",
-      );
+    } catch (error: any) {
+      const messages: Record<string, string> = {
+        invalid_credentials: "E-mail ou senha incorretos.",
+        email_not_confirmed: "Confirme seu e-mail antes de entrar.",
+        email_address_not_authorized: "O serviço de e-mail não permite este destinatário. Contate o suporte.",
+        over_email_send_rate_limit: "Limite de envio de e-mails atingido. Aguarde antes de tentar novamente.",
+        over_request_rate_limit: "Muitas tentativas. Aguarde e tente novamente.",
+        weak_password: "Escolha uma senha mais forte.",
+        signup_disabled: "O cadastro está temporariamente indisponível.",
+        email_provider_disabled: "O cadastro por e-mail está indisponível.",
+        validation_failed: "Confira o formato dos dados informados.",
+        otp_expired: "O link expirou. Solicite outro.",
+        same_password: "Escolha uma senha diferente da anterior."
+      };
+      S(messages[error?.code] || (error?.name === "AuthRetryableFetchError"
+        ? "Não foi possível conectar. Verifique sua internet."
+        : "Não foi possível concluir a solicitação. Tente novamente ou contate o suporte."));
+    } finally {
+      pending.current = false;
+      Busy(false);
     }
   }
   return (
@@ -293,7 +343,9 @@ function Root() {
             <>
               {!db && <small>MODO LOCAL</small>}
               {(!db || mode === "Entrar" || mode === "Cadastrar") && (
-                <p><strong>{offer}</strong></p>
+                <p>
+                  <strong>{offer}</strong>
+                </p>
               )}
               <h2>
                 {!db
@@ -303,23 +355,26 @@ function Root() {
                     : mode}
               </h2>
               {db ? (
-                <form onSubmit={auth}>
+                <>
+                <form key={mode} onSubmit={auth}>
                   {mode !== "Nova senha" && (
                     <F id="email" type="email" required />
                   )}
                   {mode !== "Recuperar senha" && (
                     <F id="password" type="password" minLength={8} required />
                   )}
-                  <button className="primary">
+                  <button type="submit" disabled={busyAuth} className="primary">
                     {mode}
                     <ArrowRight />
                   </button>
-                  {msg}
+                </form>
+                  <p role="status" aria-live="polite">{msg}</p>
                   {["Entrar", "Cadastrar", "Recuperar senha"]
                     .filter((x) => x !== mode)
                     .map((x) => (
                       <button
                         type="button"
+                        disabled={busyAuth}
                         key={x}
                         onClick={() => {
                           M(x);
@@ -329,11 +384,11 @@ function Root() {
                         {x}
                       </button>
                     ))}
-                </form>
+                </>
               ) : (
                 <>
                   <p>
-                    Seus estudos ficam neste navegador. Exporte uma cópia no
+                    Modo de teste: não há conta online nem sincronização entre dispositivos. Seus estudos ficam neste navegador. Gerencie sua conta no
                     Perfil antes de trocar de dispositivo ou limpar os dados.
                   </p>
                   <button className="primary" onClick={() => U("local")}>
@@ -356,7 +411,7 @@ fields.email = "E-mail";
 fields.password = "Senha";
 const indicators = [
   "Horas",
-  "Questões externas",
+  "Número de questões",
   "Aproveitamento (%)",
   "Revisões",
   "Flashcards",
@@ -365,8 +420,11 @@ const indicators = [
   "Conteúdos",
 ];
 function App({ uid, exit }: any) {
-  const [data, D] = state<any>(null),
-    [page, P] = state(0),
+  const [block, Block] = state<any>(null),
+    [sync, Sync] = state(""),
+    [map, MapView] = state<any>(null),
+    [data, D] = state<any>(null),
+    [page, P] = state(new URLSearchParams(location.search).has("day") ? 1 : 0),
     [edit, E] = state<any>(null),
     [busy, B] = state(false),
     [error, Err] = state(""),
@@ -376,7 +434,9 @@ function App({ uid, exit }: any) {
     [now, N] = state(Date.now()),
     [timer, T] = state<any>(() => get(uid + "timer")),
     [day, Y] = state(dateKey()),
-    [view, W] = state("Semana"),
+    [view, W] = state(
+      new URLSearchParams(location.search).has("day") ? "Dia" : "Semana",
+    ),
     [search, Q] = state(""),
     [deck, K] = state("Todos"),
     [face, H] = state(false),
@@ -398,6 +458,47 @@ function App({ uid, exit }: any) {
       MenuOpen(false);
     };
   effect(() => {
+    if (!edit) return;
+    const origin = document.activeElement as HTMLElement;
+    const panel = document.querySelector<HTMLElement>(".popup");
+    const trap = (e: KeyboardEvent) => {
+      const controls = Array.from(
+        panel?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled),input:not(:disabled),select,textarea",
+        ) || [],
+      ).filter((x) => x.offsetWidth);
+      if (e.key === "Escape") controls[0]?.click();
+      if (
+        e.key === "Tab" &&
+        document.activeElement ===
+          controls[e.shiftKey ? 0 : controls.length - 1]
+      ) {
+        e.preventDefault();
+        controls[e.shiftKey ? controls.length - 1 : 0]?.focus();
+      }
+    };
+    panel?.querySelector("button")?.focus();
+    window.addEventListener("keydown", trap);
+    return () => {
+      window.removeEventListener("keydown", trap);
+      origin?.focus();
+    };
+  }, [edit]);
+  effect(() => {
+    if (!db) return;
+    const recover = () => {
+      const pending = get(uid + "pending");
+      void clock(pending?.action || "get", pending?.args || {});
+    };
+    recover();
+    window.addEventListener("online", recover);
+    window.addEventListener("focus", recover);
+    return () => {
+      window.removeEventListener("online", recover);
+      window.removeEventListener("focus", recover);
+    };
+  }, []);
+  effect(() => {
     let live = true;
     async function load() {
       try {
@@ -407,6 +508,10 @@ function App({ uid, exit }: any) {
         if (r?.error) throw r.error;
         if (!live) return;
         let d = (db ? r.data?.payload : get(uid)) || blank;
+        if (new URLSearchParams(location.search).get("day") === "later")
+          Note("Use Me lembra em 30 minutos para confirmar.");
+        if (new URLSearchParams(location.search).has("day"))
+          history.replaceState(null, "", location.pathname);
         D(d);
         V(r?.data?.version || 0);
         if (!d.p.ready) open(4);
@@ -474,6 +579,23 @@ function App({ uid, exit }: any) {
   }, [version, edit, busy, data]);
   async function save(d: any) {
     if (busy) return false;
+    if (
+      data?.undo &&
+      d.undo === data.undo &&
+      data.rows.some(
+        (r: any) =>
+          r.t === 1 &&
+          r.planVersion === data.planVersion &&
+          !d.rows.includes(r),
+      )
+    )
+      d = { ...d, undo: null };
+    if (d.routine?.auto && data.routine === d.routine && data.rows !== d.rows)
+      d = { ...d, rows: fitReviews(data.rows, d.rows, d.routine, new Date()) };
+    if (d.rows !== data?.rows && d.routine && !d.zone)
+      d = { ...d, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    if (d.rows?.some((r: any) => r.t === 1 && r.lead) && !d.zone)
+      d = { ...d, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
     B(true);
     Err("");
     try {
@@ -532,10 +654,6 @@ function App({ uid, exit }: any) {
       .join(" · ");
     if (text) {
       Note(text);
-      if ("Notification" in window && Notification.permission === "granted")
-        try {
-          new Notification("Vestly", { body: text });
-        } catch {}
     }
   }, [now, data]);
   if (!data)
@@ -548,9 +666,9 @@ function App({ uid, exit }: any) {
   let { p, rows, extra } = data,
     subs = uniq([...Object.keys(subjects), ...extra]),
     all = (t: number) => rows.filter((r: any) => r.t === t),
-    plan = all(1),
-    sessions = all(2),
-    cards = all(5),
+    plan = all(1).filter((x: any) => !x.archived),
+    sessions = byDay(all(2)),
+    cards = all(5).filter((x: any) => x.back),
     reviews = all(6),
     hist = all(16),
     tests = all(9),
@@ -561,14 +679,124 @@ function App({ uid, exit }: any) {
     activities = plan
       .filter((r: any) => r.date === today)
       .sort((a: any, b: any) => a.start.localeCompare(b.start));
-  let elapsed = timer ? timer.ms + (timer.from ? now - timer.from : 0) : 0,
+  let segment = timer?.from ? Math.max(0, now - timer.from) : 0,
+    capped = segment >= 7200000,
+    elapsed = timer
+      ? Math.min(
+          (+timer.limit || Infinity) * 60000,
+          timer.ms + Math.min(segment, 7200000),
+        )
+      : 0,
     sec = Math.max(
       0,
       Math.floor(
-        (timer?.limit ? timer.limit * 60000 - elapsed : elapsed) / 1000,
+        (+timer?.limit ? timer.limit * 60000 - elapsed : elapsed) / 1000,
       ),
     ),
     done = timer?.limit > 0 && !sec;
+  async function clock(action: string, args: any = timer) {
+    if (db && !args?.legacy) {
+      Sync("Sincronizando…");
+      if (action !== "get") put(uid + "pending", { action, args });
+      if ((await db.auth.getSession()).data.session?.user.id !== uid) return;
+      const res = await db.rpc("study", { action, args });
+      if (res.error) {
+        Sync(
+          "Sem sincronização. Verifique a conexão e a configuração do servidor.",
+        );
+        return;
+      }
+      put(uid + "pending", null);
+      Sync(
+        action === "start" && res.data?.id !== args.id
+          ? "Sessão existente recuperada."
+          : "Sincronizado",
+      );
+      if (res.data?.closed || action === "finish") {
+        tick(null);
+        location.reload();
+        return;
+      }
+      if (
+        !res.data &&
+        get(uid + "timer") &&
+        !get(uid + "timer").server &&
+        action === "get"
+      ) {
+        T({ ...get(uid + "timer"), legacy: true });
+        return;
+      }
+      tick(
+        res.data?.from
+          ? {
+              ...res.data,
+              from: Date.now() - (res.data.server - res.data.from),
+            }
+          : res.data,
+      );
+      return;
+    }
+    if (action === "start") {
+      tick({ ...args, ms: 0, from: Date.now(), spans: [] });
+      return;
+    }
+    if (action === "discard") {
+      tick(null);
+      return;
+    }
+    const spans = [...(args.spans || [])];
+    if (args.from) spans.push([args.from, args.from + elapsed - args.ms]);
+    if (action === "finish") {
+      const record = {
+        id: args.id || crypto.randomUUID(),
+        t: 2,
+        sub: args.sub,
+        topic: args.topic,
+        date: today,
+        min: elapsed / 60000,
+        parts: args.spans ? splitTime(spans) : null,
+        block: args.block,
+        origin: "timer",
+      };
+      if (
+        await save({
+          ...data,
+          rows: [
+            record,
+            ...rows
+              .filter((x: any) => x.id !== record.id)
+              .map((x: any) =>
+                x.id === args.block ? { ...x, done: true } : x,
+              ),
+          ],
+        })
+      ) {
+        tick(null);
+        go(15);
+      }
+    } else
+      tick({
+        ...args,
+        ms: elapsed,
+        spans,
+        from: action === "pause" ? 0 : Date.now(),
+      });
+  }
+  function totals() {
+    return (
+      <details>
+        <summary>Hoje · semana · mês em minutos</summary>
+        {["Todas", ...subs].map((s) => (
+          <p key={s}>
+            {s} ·{" "}
+            {[today, week, today.slice(0, 8) + "01"]
+              .map((a) => Math.round(Number(values(a, today, s)[0]) * 60))
+              .join(" / ")}
+          </p>
+        ))}
+      </details>
+    );
+  }
   function tick(o: any) {
     put(uid + "timer", o);
     T(o);
@@ -577,6 +805,7 @@ function App({ uid, exit }: any) {
     MenuOpen(false);
     Note("");
     if (i === 2) return open(2);
+    if (i !== 12) Block(null);
     P(i);
     window.scrollTo(0, 0);
     if (i === 13 && location.protocol !== "file:")
@@ -590,11 +819,16 @@ function App({ uid, exit }: any) {
   }
   function remove(r: any) {
     if (confirm("Excluir este registro?"))
-      save({ ...data, rows: rows.filter((a: any) => a.id !== r.id) });
+      save({
+        ...data,
+        rows: rows.filter((a: any) => a.id !== r.id && a.general !== r.id),
+      });
   }
   function values(a: string, b: string, s = "Todas") {
     let within = (r: any) =>
-        r.date >= a && r.date <= b && (s === "Todas" || r.sub === s),
+        r.date >= a &&
+        r.date <= b &&
+        (s === "Todas" || norm(r.sub) === norm(s)),
       list = sessions.filter(within),
       m = score(list),
       h = hist.filter(within);
@@ -640,6 +874,8 @@ function App({ uid, exit }: any) {
     }
     if (+f.hit > +f.total || (+f.total && !f.hit))
       return alert("Informe os acertos entre zero e o total.");
+    if (t === 2 && !+f.min && !+f.total)
+      return alert("Informe tempo ou questões.");
     let image = edit.image;
     if (f.photo?.size) {
       if (
@@ -661,10 +897,52 @@ function App({ uid, exit }: any) {
         id: edit.id || crypto.randomUUID(),
       },
       add = [r];
+    if (t === 2 && r.running) delete r.running;
+    if (t === 2 && r.parts && (+r.min !== +edit.min || r.date !== edit.date))
+      delete r.parts;
     if (t === 8) delete r.next;
     if (!edit.id && t === 1)
       for (let i = 1; i < +f.repeat; i++)
         add.push({ ...r, id: crypto.randomUUID(), date: shift(f.date, i * 7) });
+    if (t === 1) {
+      if (
+        r.reinforce &&
+        plan.some(
+          (x: any) =>
+            !x.done &&
+            x.id !== r.id &&
+            x.reinforce &&
+            norm(x.sub) === norm(r.sub) &&
+            norm(x.topic) === norm(r.topic),
+        )
+      )
+        return alert("Já existe um reforço. Abra o bloco para reagendar.");
+      if (
+        add.some(
+          (x) =>
+            collision(plan, x) ||
+            (data.routine && !fits(x, data.routine, plan)),
+        )
+      )
+        return alert("Horário ocupado. Escolha outro horário ou dia.");
+      if (
+        r.reinforce &&
+        (new Date(r.date + "T" + r.start).getTime() < Date.now() ||
+          !confirm(
+            r.sub +
+              " · " +
+              r.topic +
+              " · " +
+              r.date +
+              " às " +
+              r.start +
+              " · " +
+              r.min +
+              " min. Confirmar reforço?",
+          ))
+      )
+        return alert("Escolha um horário futuro para confirmar.");
+    }
     if (t === 9 && f.weights) {
       let w = f.weights
         .split(";")
@@ -684,7 +962,7 @@ function App({ uid, exit }: any) {
         w.reduce((v: number, a: number[]) => v + a[1], 0)
       ).toFixed(2);
     }
-    if (t === 2 && f.review)
+    if (t === 2 && f.review && +f.hit >= +f.total)
       add.push({
         t: 6,
         id: crypto.randomUUID(),
@@ -704,9 +982,19 @@ function App({ uid, exit }: any) {
     if (
       await save({
         ...data,
-        rows: [...add, ...rows.filter((x: any) => x.id !== r.id)],
+        rows:
+          t === 2 &&
+          (+r.total > +r.hit ||
+            r.details ||
+            rows.some((x: any) => x.general === r.id))
+            ? reconcile(rows, r, shift(r.date, intervals[0]))
+            : [...add, ...rows.filter((x: any) => x.id !== r.id)],
       })
     ) {
+      if (t === 1 && r.reinforce) {
+        Y(r.date);
+        go(1);
+      }
       if (edit.running) tick(null);
       if (t === 2) {
         go(15);
@@ -766,7 +1054,7 @@ function App({ uid, exit }: any) {
         v = "",
         min = 0,
         req = false,
-        step = 1,
+        step: number | string = 1,
         max = 100000,
       ) => f(id, v, req, { type: "number", min, max, step }),
       sel = (id: string, opts: any[]) => f(id, opts[0], true, { opts });
@@ -804,6 +1092,7 @@ function App({ uid, exit }: any) {
                 </div>
                 {f("weak")}
                 {f("spacing", "1,3,7,15,30", true)}
+                <small>Separe os dias por vírgulas. A próxima revisão depende do seu desempenho: Esqueci = amanhã; Parcial = intervalo anterior; Com esforço = próximo intervalo; Dominei = avance dois intervalos. Os flashcards têm um cálculo próprio.</small>
                 {f("remind", "", false, { type: "time" })}
                 <div className="line">
                   {Object.entries({
@@ -823,22 +1112,6 @@ function App({ uid, exit }: any) {
                     </label>
                   ))}
                 </div>
-                {"Notification" in window && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      Notification.requestPermission().then((x) =>
-                        alert(
-                          x === "granted"
-                            ? "Avisos permitidos enquanto o app estiver aberto."
-                            : "Sem permissão.",
-                        ),
-                      )
-                    }
-                  >
-                    Permitir alertas do navegador
-                  </button>
-                )}
               </>
             ) : (
               <>
@@ -848,9 +1121,15 @@ function App({ uid, exit }: any) {
                       id="sub"
                       opts={subs}
                       v={sub}
-                      onChange={(e: any) => Sub(e.target.value)}
+                      value={sub}
+                      onChange={(e: any) => {
+                        const next = e.target.value;
+                        const topic = e.target.form?.elements.namedItem("topic") as HTMLInputElement | null;
+                        if (topic) topic.value = "";
+                        Sub(next);
+                      }}
                     />
-                    {f("topic", "", true, {
+                    {f("topic", "", t !== 2, {
                       list: "topics",
                       placeholder: "Digite ou selecione",
                     })}
@@ -877,12 +1156,29 @@ function App({ uid, exit }: any) {
                   })}
                 {t === 1 && (
                   <>
+                    <label>
+                      Lembrete
+                      <select name="lead" defaultValue={r.lead ?? ""}>
+                        <option value="">Desligado</option>
+                        <option value="0">Na hora</option>
+                        <option value="10">10 min antes</option>
+                        <option value="30">30 min antes</option>
+                      </select>
+                    </label>
                     {f("start", "08:00", true, { type: "time" })}
                     {sel("priority", ["Normal", "Alta", "Baixa"])}
                     {!r.id && num("repeat", "1", 1, true, 1, 52)}
                   </>
                 )}
-                {[1, 2, 9].includes(t) && num("min", "", 1, true, 1, 1440)}
+                {[1, 2, 9].includes(t) &&
+                  num(
+                    "min",
+                    t === 2 ? "0" : "",
+                    t === 2 ? 0 : 1,
+                    true,
+                    t === 2 && r.parts ? "any" : 1,
+                    1440,
+                  )}
                 {[2, 9].includes(t) && (
                   <div className="two">
                     {num("total", "", 0, t === 9)}
@@ -1033,7 +1329,44 @@ function App({ uid, exit }: any) {
             <button
               aria-label="Concluir"
               className={"check " + (r.done ? "checked" : "")}
-              onClick={() => update({ ...r, done: !r.done })}
+              onClick={() => {
+                if (r.done) return update({ ...r, done: false });
+                const minutes = prompt(
+                  "Já registrados " +
+                    Math.round(
+                      score(all(2).filter((x: any) => x.block === r.id)).min,
+                    ) +
+                    " min. Quantos minutos adicionais?",
+                  "0",
+                );
+                if (
+                  minutes === null ||
+                  !/^\d+$/.test(minutes) ||
+                  +minutes > 1440
+                )
+                  return;
+                save({
+                  ...data,
+                  rows: [
+                    ...(+minutes
+                      ? [
+                          {
+                            t: 2,
+                            id: crypto.randomUUID(),
+                            block: r.id,
+                            sub: r.sub,
+                            topic: r.topic,
+                            date: today,
+                            min: +minutes,
+                          },
+                        ]
+                      : []),
+                    ...rows.map((x: any) =>
+                      x.id === r.id ? { ...x, done: true } : x,
+                    ),
+                  ],
+                });
+              }}
             >
               {r.done && <Check />}
             </button>
@@ -1063,6 +1396,22 @@ function App({ uid, exit }: any) {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            {r.t === 1 && (
+              <small>
+                {r.reinforce ? "Revisão" : "Estudo"} até{" "}
+                {hm((minute(r.start) + Number(r.min)) % 1440)}
+              </small>
+            )}
+            {r.t === 1 && !r.done && (
+              <button
+                onClick={() => {
+                  Block(r);
+                  go(12);
+                }}
+              >
+                Começar
+              </button>
+            )}
             {r.t === 11 && (
               <>
                 {br(r.until)} ·{" "}
@@ -1081,6 +1430,65 @@ function App({ uid, exit }: any) {
               </>
             )}
             {r.image && r.t === 10 && <img src={r.image} />}
+            {r.t === 2 && +r.total > +r.hit && (
+              <>
+                <p>
+                  {+r.total - +r.hit} erros · {r.details?.length || 0}{" "}
+                  detalhados
+                </p>
+                {(!r.details || r.details.length < +r.total - +r.hit) && (
+                  <button
+                    onClick={() => {
+                      const front = prompt("Qual foi a dúvida?");
+                      if (!front?.trim()) return;
+                      const back = prompt(
+                        "Correção (deixe vazio para completar depois)",
+                      );
+                      if (back === null) return;
+                      save({
+                        ...data,
+                        rows: reconcile(
+                          rows,
+                          {
+                            ...r,
+                            details: [
+                              ...(r.details || []),
+                              { id: crypto.randomUUID(), front, back },
+                            ],
+                          },
+                          today,
+                        ),
+                      });
+                    }}
+                  >
+                    O que você quer revisar?
+                  </button>
+                )}
+              </>
+            )}
+            {r.t === 6 && (
+              <>
+                <p>
+                  {r.remaining ? r.remaining + " erros para revisar" : r.back}
+                </p>
+                <button
+                  onClick={() =>
+                    open(
+                      1,
+                      plan.find((x: any) => !x.done && x.reviewId === r.id) || {
+                        reviewId: r.id,
+                        reinforce: true,
+                        sub: r.sub,
+                        topic: r.topic,
+                        min: 30,
+                      },
+                    )
+                  }
+                >
+                  Escolher horário
+                </button>
+              </>
+            )}
             {r.t === 6 && (
               <div className="line">
                 {["Esqueci", "Parcial", "Com esforço", "Dominei"].map(
@@ -1193,9 +1601,60 @@ function App({ uid, exit }: any) {
       </div>
     );
   }
+  function domain(compact = false) {
+    return (
+      <Dominio
+        {...{ rows, subs, subjects, today, open, uid, compact }}
+        dismissed={data.dismissed || []}
+        dismiss={(key: string) =>
+          save({
+            ...data,
+            dismissed: [...(data.dismissed || []).slice(-49), key],
+          })
+        }
+        initial={map}
+        show={() => {
+          MapView({});
+          go(3);
+        }}
+        schedule={(g: any) => {
+          const same = (x: any) =>
+            norm(x.sub) === norm(g.sub) && norm(x.topic) === norm(g.topic);
+          const existing = plan.find(
+            (x: any) => !x.done && same(x) && x.reinforce,
+          );
+          if (
+            existing &&
+            !confirm(
+              "Reforço em " +
+                existing.date +
+                " às " +
+                existing.start +
+                ". Reagendar? Cancelar para ver revisão.",
+            )
+          ) {
+            Y(existing.date);
+            go(1);
+            return;
+          }
+          open(
+            1,
+            existing || {
+              sub: g.sub,
+              topic: g.topic,
+              min: 30,
+              reinforce: true,
+              reviewId: reviews.find(same)?.id,
+            },
+          );
+        }}
+      />
+    );
+  }
   function home() {
     return (
       <>
+        {domain(true)}
         <div className="hero">
           <Mountain />
           <div>
@@ -1236,7 +1695,7 @@ function App({ uid, exit }: any) {
           ],
           [
             "Tempo estudado",
-            "Questões externas",
+            "Número de questões",
             "Aproveitamento",
             "Cartões revisados",
           ],
@@ -1246,6 +1705,14 @@ function App({ uid, exit }: any) {
           <section>
             <header>
               <h3>Agenda de hoje</h3>
+              <button
+                onClick={() => {
+                  Y(today);
+                  go(1);
+                }}
+              >
+                Não consegui, replaneja pra mim
+              </button>
               <button aria-label="Criar atividade" onClick={() => open(1)}>
                 <Plus />
               </button>
@@ -1313,8 +1780,23 @@ function App({ uid, exit }: any) {
     return (
       <>
         <section>
+          <Alerts {...{ data, save, db }} />
+          <button
+            onClick={() =>
+              save({
+                ...data,
+                snooze: Date.now() + 1800000,
+                zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              })
+            }
+          >
+            Me lembra em 30 minutos
+          </button>
+        </section>
+        <Planner {...{ db, data, save, subs, today }} />
+        <section>
           <div className="line">
-            {["Dia", "Semana", "Mês"].map((x) => (
+            {["Dia", "Semana", "Mês", "Lista"].map((x) => (
               <button
                 key={x}
                 className={view === x ? "primary" : ""}
@@ -1323,7 +1805,14 @@ function App({ uid, exit }: any) {
                 {x}
               </button>
             ))}
-            <button onClick={() => Y(today)}>Hoje</button>
+            <button
+              onClick={() => {
+                Y(today);
+                W("Dia");
+              }}
+            >
+              Hoje
+            </button>
           </div>
           <header>
             <button aria-label="Anterior" onClick={() => Y(shift(a, -1))}>
@@ -1348,21 +1837,29 @@ function App({ uid, exit }: any) {
           </p>
           {n === 7 && rangePlan.length > 0 && (
             <button
-              onClick={() =>
-                confirm("Copiar para a próxima semana?") &&
-                save({
-                  ...data,
-                  rows: [
-                    ...rows,
-                    ...rangePlan.map((r: any) => ({
-                      ...r,
-                      done: false,
-                      id: crypto.randomUUID(),
-                      date: shift(r.date, 7),
-                    })),
-                  ],
-                })
-              }
+              onClick={() => {
+                const proposed = rangePlan.map((r: any) => ({
+                  ...r,
+                  done: false,
+                  id: crypto.randomUUID(),
+                  reviewId: undefined,
+                  reinforce: false,
+                  date: shift(r.date, 7),
+                }));
+                const checked = [...plan];
+                for (const x of proposed) {
+                  if (
+                    collision(checked, x) ||
+                    (data.routine && !fits(x, data.routine, checked))
+                  )
+                    return alert(
+                      "Há um conflito na próxima semana. Ajuste os horários antes de copiar.",
+                    );
+                  checked.push(x);
+                }
+                if (confirm("Copiar para a próxima semana?"))
+                  save({ ...data, rows: [...rows, ...proposed] });
+              }}
             >
               Duplicar semana
             </button>
@@ -1372,6 +1869,7 @@ function App({ uid, exit }: any) {
           let d = shift(a, i),
             x = rangePlan.filter((x: any) => x.date === d),
             y = [...cards, ...reviews].filter((r) => r.date === d);
+          if (view === "Lista" && !x.length && !y.length) return null;
           return (
             <section key={i}>
               <header>
@@ -1454,7 +1952,10 @@ function App({ uid, exit }: any) {
         .map((sub) => ({ sub, ...score(s.filter((x: any) => x.sub === sub)) }))
         .sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101)),
       weak = breakdown.find((x) => x.total >= 10),
-      delta = v[2] != null && old[2] != null ? v[2] - old[2] : null;
+      delta =
+        Number(v[1]) >= 10 && Number(old[1]) >= 10
+          ? Number(v[2]) - Number(old[2])
+          : null;
     return (
       <>
         <section>
@@ -1513,7 +2014,7 @@ function App({ uid, exit }: any) {
             {delta == null
               ? "Registre acertos em dois períodos para acompanhar a variação."
               : (delta > 0 ? "+" : "") +
-                delta +
+                delta.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) +
                 " pontos percentuais em relação ao período anterior."}
           </p>
           <p>
@@ -1647,6 +2148,13 @@ function App({ uid, exit }: any) {
       logs = hist.filter((x: any) => x.kind === 5);
     return (
       <>
+        {all(5)
+          .filter((x: any) => !x.back)
+          .map((x: any) => (
+            <button key={x.id} onClick={() => open(5, x)}>
+              Completar verso · {x.front}
+            </button>
+          ))}
         {chosen ? (
           <section>
             <header>
@@ -1746,7 +2254,10 @@ function App({ uid, exit }: any) {
     return (
       <>
         <section>
+          {totals()}
           <h2>{p.name || "Estudante"}</h2>
+          <h3>Assinatura e acesso</h3>
+          <Shop db={db} offer={offer} />
           <p>
             {p.goal} · {db ? "Conta online" : "Somente neste navegador"}
           </p>
@@ -1776,56 +2287,6 @@ function App({ uid, exit }: any) {
           >
             Adicionar disciplina
           </button>
-        </section>
-        <section>
-          <h3>Meus dados</h3>
-          <p>
-            Guarde sua cópia em um lugar privado. A importação substitui todos
-            os registros atuais.
-          </p>
-          <button onClick={() => file(data)}>
-            <Download /> Exportar cópia
-          </button>
-          <label>
-            Importar cópia pessoal
-            <input
-              type="file"
-              accept=".json"
-              onChange={async (e) => {
-                try {
-                  let f = e.target.files?.[0];
-                  if (!f) return;
-                  let d = JSON.parse(await f.text());
-                  if (
-                    !d.p?.ready ||
-                    !Array.isArray(d.rows) ||
-                    !Array.isArray(d.extra) ||
-                    d.extra.some((x: any) => typeof x !== "string") ||
-                    [d.p, ...d.rows].some((x: any) =>
-                      Object.values(x).some(
-                        (v) =>
-                          v != null &&
-                          !["string", "number", "boolean"].includes(typeof v),
-                      ),
-                    ) ||
-                    d.rows.some(
-                      (x: any) =>
-                        !x.id ||
-                        typeof x.t !== "number" ||
-                        (x.image &&
-                          !/^data:image\/(webp|png|jpeg);base64,/.test(
-                            x.image,
-                          )),
-                    )
-                  )
-                    throw Error();
-                  if (confirm("Substituir seus dados pela cópia?")) save(d);
-                } catch {
-                  alert("Cópia inválida");
-                }
-              }}
-            />
-          </label>
         </section>
         <section>
           {db && (
@@ -1914,7 +2375,26 @@ function App({ uid, exit }: any) {
   function content() {
     if (page === 0) return home();
     if (page === 1) return agenda();
-    if (page === 3) return report();
+    if (page === 3)
+      return (
+        <>
+          <div className="line">
+            <button
+              className={!map ? "primary" : ""}
+              onClick={() => MapView(null)}
+            >
+              Visão geral
+            </button>
+            <button
+              className={map ? "primary" : ""}
+              onClick={() => MapView({})}
+            >
+              Mapa de Domínio
+            </button>
+          </div>
+          {map ? domain() : report()}
+        </>
+      );
     if (page === 4) return profile();
     if (page === 5) return flash();
     if (page === 7)
@@ -1969,6 +2449,14 @@ function App({ uid, exit }: any) {
                           </small>
                         </div>
                         <button
+                          onClick={() => {
+                            MapView({ sub: s, topic: x });
+                            go(3);
+                          }}
+                        >
+                          Desempenho
+                        </button>
+                        <button
                           onClick={() =>
                             open(7, status || { sub: s, topic: x })
                           }
@@ -1987,6 +2475,12 @@ function App({ uid, exit }: any) {
     if (page === 12)
       return (
         <section className="focus">
+          <h2>Estuda Junto · Estudar agora</h2>
+          <p>Estude no seu ritmo com o cronômetro ou entre em uma sala para estudar com amigos.</p>
+          {!db && <p>Salas e sincronização entre aparelhos precisam de uma conta online. O cronômetro local continua disponível.</p>}
+          <Rooms db={db} />
+          {totals()}
+          <p role="status">{sync}</p>
           <small>{timer?.topic || "SESSÃO DE ESTUDO"}</small>
           <h1>
             {String(Math.floor(sec / 60)).padStart(2, "0")}:
@@ -1999,14 +2493,12 @@ function App({ uid, exit }: any) {
               ) : (
                 <button
                   onClick={() =>
-                    tick({
-                      ...timer,
-                      from: timer.from ? 0 : Date.now(),
-                      ms: elapsed,
-                    })
+                    clock(capped ? "continue" : timer.from ? "pause" : "resume")
                   }
                 >
-                  {timer.from ? (
+                  {capped ? (
+                    "Continua estudando? Confirmar"
+                  ) : timer.from ? (
                     <>
                       <Pause /> Pausar
                     </>
@@ -2019,25 +2511,13 @@ function App({ uid, exit }: any) {
               )}
               <button
                 className="primary"
-                onClick={() =>
-                  open(2, {
-                    sub: timer.sub,
-                    topic: timer.topic,
-                    min: Math.max(
-                      1,
-                      Math.round(
-                        Math.min(elapsed, (timer.limit || 1440) * 60000) /
-                          60000,
-                      ),
-                    ),
-                    running: true,
-                  })
-                }
+                disabled={busy}
+                onClick={() => clock("finish")}
               >
                 Finalizar e registrar
               </button>
               <button
-                onClick={() => confirm("Descartar sessão?") && tick(null)}
+                onClick={() => confirm("Descartar sessão?") && clock("discard")}
               >
                 Descartar
               </button>
@@ -2046,15 +2526,16 @@ function App({ uid, exit }: any) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                tick({
+                clock("start", {
                   ...Object.fromEntries(new FormData(e.currentTarget)),
-                  ms: 0,
-                  from: Date.now(),
+                  id: crypto.randomUUID(),
+                  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  block: block?.id,
                 });
               }}
             >
-              <F id="sub" opts={subs} />
-              <F id="topic" required />
+              <F id="sub" opts={subs} v={block?.sub} />
+              <F id="topic" v={block?.topic} />
               <label>
                 Minutos · 0 para tempo livre
                 <input
@@ -2062,7 +2543,7 @@ function App({ uid, exit }: any) {
                   type="number"
                   min="0"
                   max="1440"
-                  defaultValue="25"
+                  defaultValue={block?.min || 25}
                   list="modes"
                   required
                 />
@@ -2095,19 +2576,8 @@ function App({ uid, exit }: any) {
               <p>{base}</p>
               {qr && <img src={qr} />}
               <button onClick={() => share(base, true)}>Copiar link</button>
-              <button
-                onClick={() =>
-                  share(invitation)
-                }
-              >
-                Compartilhar
-              </button>
-              <a
-                href={
-                  "https://wa.me/?text=" +
-                  encodeURIComponent(invitation)
-                }
-              >
+              <button onClick={() => share(invitation)}>Compartilhar</button>
+              <a href={"https://wa.me/?text=" + encodeURIComponent(invitation)}>
                 WhatsApp
               </a>
             </>
@@ -2130,6 +2600,19 @@ function App({ uid, exit }: any) {
               .map((x: any) => ({ day: br(x.date), v: +x.grade })),
             "Notas registradas",
           )}
+        {(page === 8 || page === 15) && (
+          <Practice
+            subs={subs}
+            questions={all(17)}
+            add={(q: any) => save({ ...data, rows: [q, ...rows] })}
+            answer={(r: any) =>
+              save({
+                ...data,
+                rows: reconcile(rows, { ...r, date: today }, today),
+              })
+            }
+          />
+        )}
         {page === 8 && (
           <section>
             {uniq(source.map((x: any) => x.level)).map((x) => (
@@ -2159,10 +2642,11 @@ function App({ uid, exit }: any) {
       <button
         key={i}
         className={page === i ? "active" : ""}
+        aria-current={page === i ? "page" : undefined}
         onClick={() => go(i)}
       >
         <Icon />
-        {pages[i]}
+        {i === 8 ? "Caderno de erros" : i === 15 ? "Questões e histórico" : i === 12 ? "Foco e Estuda Junto" : i === 14 ? "Datas de provas" : pages[i]}
       </button>
     );
   }
@@ -2179,15 +2663,20 @@ function App({ uid, exit }: any) {
       {menu && <div className="shade" onClick={() => MenuOpen(false)} />}
       <aside>
         {logo}
-        {[0, 1, 3, 15, 11, 14].map(nav)}
-        <small>ESTUDOS</small>
-        {[12, 5, 6, 7, 8, 9, 10].map(nav)}
+        <small>PLANEJAMENTO</small>
+        {[0, 1, 11, 14].map(nav)}
+        <small>APRENDIZADO</small>
+        {[7, 8, 6, 5, 15].map(nav)}
+        <small>DESEMPENHO</small>
+        {[9, 10, 3].map(nav)}
+        <small>PRODUTIVIDADE</small>
+        {[12].map(nav)}
         <small>CONTA</small>
-        {[13, 4].map(nav)}
+        {[4, 13].map(nav)}
       </aside>
       <main>
         <header className="mobile">
-          <button aria-label="Menu" onClick={() => MenuOpen(true)}>
+          <button aria-label="Abrir menu de navegação" aria-expanded={menu} onClick={() => MenuOpen(true)}>
             <Menu />
           </button>
           {logo}
