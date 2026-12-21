@@ -2,3 +2,4 @@ Base 9093033, main limpa. Sem PR aberto na inspeção. feat/sugestoes-izadora te
 1. Mapa, cálculo, filtros e reforço. Teste sintético mapa.mjs em Chromium a 320, 390, 430 e 1340 px passou.
 2. RPC study e timer local. node database.mjs passou com PostgreSQL simulado, duas chamadas de início e fim, intervalos de 20 e 15. Falta rede real.
 3. Praticar em Histórico e Dificuldades, detalhamento e rascunho. Testes de reenvio e saldo de erros.
+4. Rotina, bloqueios, prévia, replanejamento e desfazer imediato. Casos de janela de 30 e 8 min.

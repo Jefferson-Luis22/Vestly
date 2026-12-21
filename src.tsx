@@ -50,6 +50,8 @@ import "katex/dist/katex.min.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { logo, Mountain } from "./art";
+import { Planner } from "./Planner";
+import { fits } from "./logic";
 import { Practice } from "./Practice";
 import { reconcile } from "./logic";
 import { Dominio } from "./Dominio";
@@ -88,7 +90,7 @@ const subjects: any = {
 };
 const pages = [
   "Início",
-  "Agenda",
+  "Cronograma",
   "Registrar",
   "Evolução",
   "Perfil",
@@ -418,6 +420,33 @@ function App({ uid, exit }: any) {
       MenuOpen(false);
     };
   effect(() => {
+    if (!edit) return;
+    const origin = document.activeElement as HTMLElement;
+    const panel = document.querySelector<HTMLElement>(".popup");
+    const trap = (e: KeyboardEvent) => {
+      const controls = Array.from(
+        panel?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled),input:not(:disabled),select,textarea",
+        ) || [],
+      ).filter((x) => x.offsetWidth);
+      if (e.key === "Escape") controls[0]?.click();
+      if (
+        e.key === "Tab" &&
+        document.activeElement ===
+          controls[e.shiftKey ? 0 : controls.length - 1]
+      ) {
+        e.preventDefault();
+        controls[e.shiftKey ? controls.length - 1 : 0]?.focus();
+      }
+    };
+    panel?.querySelector("button")?.focus();
+    window.addEventListener("keydown", trap);
+    return () => {
+      window.removeEventListener("keydown", trap);
+      origin?.focus();
+    };
+  }, [edit]);
+  effect(() => {
     if (!db) return;
     const recover = () => {
       const pending = get(uid + "pending");
@@ -508,6 +537,7 @@ function App({ uid, exit }: any) {
   }, [version, edit, busy, data]);
   async function save(d: any) {
     if (busy) return false;
+    if (data?.undo && d.undo === data.undo) d = { ...d, undo: null };
     B(true);
     Err("");
     try {
@@ -582,7 +612,7 @@ function App({ uid, exit }: any) {
   let { p, rows, extra } = data,
     subs = uniq([...Object.keys(subjects), ...extra]),
     all = (t: number) => rows.filter((r: any) => r.t === t),
-    plan = all(1),
+    plan = all(1).filter((x: any) => !x.archived),
     sessions = byDay(all(2)),
     cards = all(5).filter((x: any) => x.back),
     reviews = all(6),
@@ -812,7 +842,13 @@ function App({ uid, exit }: any) {
       for (let i = 1; i < +f.repeat; i++)
         add.push({ ...r, id: crypto.randomUUID(), date: shift(f.date, i * 7) });
     if (t === 1) {
-      if (add.some((x) => collision(plan, x)))
+      if (
+        add.some(
+          (x) =>
+            collision(plan, x) ||
+            (data.routine && !fits(x, data.routine, plan)),
+        )
+      )
         return alert("Horário ocupado. Escolha outro horário ou dia.");
       if (
         r.reinforce &&
@@ -1581,6 +1617,14 @@ function App({ uid, exit }: any) {
           <section>
             <header>
               <h3>Agenda de hoje</h3>
+              <button
+                onClick={() => {
+                  Y(today);
+                  go(1);
+                }}
+              >
+                Não consegui, replaneja pra mim
+              </button>
               <button aria-label="Criar atividade" onClick={() => open(1)}>
                 <Plus />
               </button>
@@ -1647,6 +1691,7 @@ function App({ uid, exit }: any) {
       rangePlan = plan.filter((x: any) => x.date >= a && x.date <= b);
     return (
       <>
+        <Planner {...{ data, save, subs, today }} />
         <section>
           <div className="line">
             {["Dia", "Semana", "Mês"].map((x) => (

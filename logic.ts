@@ -248,3 +248,66 @@ export function reconcile(rows: any[], r: any, due: string) {
   }
   return [r, ...next];
 }
+export const minute = (s: string) =>
+  Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
+export const hm = (n: number) =>
+  String(Math.floor(n / 60)).padStart(2, "0") +
+  ":" +
+  String(n % 60).padStart(2, "0");
+export type Routine = {
+  wake: string;
+  sleep: string;
+  cap: number;
+  margin: number;
+  pause: number;
+  locks: { days: string; start: string; end: string; name: string }[];
+};
+export function windows(date: string, p: Routine, plan: any[]) {
+  const start = minute(p.wake),
+    end = minute(p.sleep);
+  let gaps = [[start, end]];
+  function cut(a: number, b: number) {
+    gaps = gaps.flatMap(([l, h]) =>
+      a >= h || b <= l
+        ? [[l, h]]
+        : [
+            [l, Math.min(a, h)],
+            [Math.max(l, b), h],
+          ].filter(([x, y]) => x < y),
+    );
+  }
+  for (const offset of [-1, 0, 1]) {
+    const d = new Date(date + "T12:00");
+    d.setDate(d.getDate() + offset);
+    for (const x of p.locks)
+      if (x.days.includes(String(d.getDay()))) {
+        const a = minute(x.start),
+          b = minute(x.end);
+        cut(
+          offset * 1440 + a - p.margin,
+          offset * 1440 + b + (b <= a ? 1440 : 0) + p.margin,
+        );
+      }
+    for (const x of plan)
+      if (!x.archived && x.date === dateKey(d)) {
+        const n = offset * 1440 + minute(x.start);
+        cut(n - p.pause, n + Number(x.min) + p.pause);
+      }
+  }
+  const left =
+    p.cap -
+    plan
+      .filter((x) => x.date === date && !x.archived)
+      .reduce((n, x) => n + Number(x.min), 0);
+  return gaps
+    .map(([a, b]) => ({ a, b, capacity: Math.min(b - a, left) }))
+    .filter((x) => x.capacity > 0);
+}
+export function fits(r: any, p: Routine, plan: any[]) {
+  const n = minute(r.start);
+  return windows(
+    r.date,
+    p,
+    plan.filter((x) => x.id !== r.id),
+  ).some((x) => n >= x.a && n + Number(r.min) <= x.b && +r.min <= x.capacity);
+}

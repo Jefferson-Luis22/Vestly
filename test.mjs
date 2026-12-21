@@ -101,3 +101,21 @@ test("erros parciais e reenvio", () => {
   const b = reconcile([], { ...r, total: 1, hit: 0 }, "d");
   assert.equal(b.filter((x) => x.t === 6).length, 1);
 });
+import { windows, fits } from "./logic.ts";
+test("janela real e descanso", () => {
+  const p = {
+    wake: "08:00",
+    sleep: "20:00",
+    cap: 90,
+    pause: 0,
+    margin: 0,
+    locks: [
+      { days: "1234560", start: "08:00", end: "13:30" },
+      { days: "1234560", start: "14:00", end: "20:00" },
+    ],
+  };
+  assert.equal(windows("2026-05-10", p, [])[0].capacity, 30);
+  assert(!fits({ date: "2026-05-10", start: "13:30", min: 45 }, p, []));
+  p.cap = 8;
+  assert(!fits({ date: "2026-05-10", start: "13:30", min: 10 }, p, []));
+});
