@@ -77,7 +77,45 @@ async function create(id) {
   await p.getByText("Registrar estudo", { exact: true }).first().waitFor();
   return p;
 }
+async function authFlows() {
+  const p = await browser.newPage({ serviceWorkers: "block" });
+  const requests = [];
+  await p.route("https://vestly-test.supabase.co/**", async route => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const headers = { "access-control-allow-origin": "*" };
+    if (req.method() === "OPTIONS") return route.fulfill({ json: {}, headers });
+    requests.push(u.pathname);
+    if (u.pathname === "/auth/v1/signup") {
+      assert.equal(req.postDataJSON().email, "novo@example.test");
+      return route.fulfill({ json: { id: "new-user", email: "novo@example.test", app_metadata: {}, user_metadata: {}, aud: "authenticated", created_at: new Date().toISOString() }, headers });
+    }
+    if (u.pathname === "/auth/v1/recover") return route.fulfill({ json: {}, headers });
+    return route.fulfill({ status: 400, json: { code: "invalid_credentials", error_code: "invalid_credentials", msg: "Invalid login credentials" }, headers: { ...headers, "x-sb-error-code": "invalid_credentials" } });
+  });
+  await p.goto("http://127.0.0.1:4179/");
+  await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await p.getByRole("heading", { name: "Cadastrar", exact: true }).waitFor();
+  assert.equal(requests.length, 0);
+  await p.fill("[name=email]", "novo@example.test");
+  await p.fill("[name=password]", "simulado123");
+  await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await p.getByText("Confira seu e-mail para confirmar o cadastro.").waitFor();
+  assert.deepEqual(requests, ["/auth/v1/signup"]);
+  await p.getByRole("button", { name: "Recuperar senha", exact: true }).click();
+  await p.fill("[name=email]", "novo@example.test");
+  await p.getByRole("button", { name: "Recuperar senha", exact: true }).click();
+  await p.getByText("Se a conta existir, confira seu e-mail para recuperar a senha.").waitFor();
+  assert.deepEqual(requests, ["/auth/v1/signup", "/auth/v1/recover"]);
+  await p.fill("[name=email]", "novo@example.test");
+  await p.fill("[name=password]", "simulado123");
+  await p.getByRole("button", { name: "Entrar", exact: true }).click();
+  await p.getByText("E-mail ou senha incorretos.").waitFor();
+  assert.deepEqual(requests, ["/auth/v1/signup", "/auth/v1/recover", "/auth/v1/token"]);
+  await p.close();
+}
 try {
+  await authFlows();
   const a = await create("Ana"),
     b = await create("Beto"),
     a2 = await login("Ana");
