@@ -1,7 +1,5 @@
 name: Vestly
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,6 +8,7 @@ permissions:
 concurrency: pages
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' && vars.BACKEND_READY_SHA == github.sha
     environment: github-pages
     runs-on: ubuntu-latest
     steps:
@@ -28,6 +27,7 @@ jobs:
           fi
           npm run build
         env:
+          VITE_VAPID_PUBLIC: ${{ vars.VITE_VAPID_PUBLIC }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - uses: actions/upload-pages-artifact@v3

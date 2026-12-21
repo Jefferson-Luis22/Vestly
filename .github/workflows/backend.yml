@@ -1,0 +1,64 @@
+name: Backend revisado
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Ambiente protegido
+        type: choice
+        options: [staging, production]
+        required: true
+      operation:
+        description: Prévia ou aplicação
+        type: choice
+        options: [preview, apply]
+        required: true
+      project:
+        description: Referência esperada
+        required: true
+        type: string
+      commit:
+        description: SHA completo revisado
+        required: true
+        type: string
+      backup:
+        description: Referência do backup verificado para aplicar
+        type: string
+permissions:
+  contents: read
+concurrency: backend-${{ inputs.environment }}
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main' && inputs.commit == github.sha
+    uses: ./.github/workflows/validation.yml
+  backend:
+    needs: validate
+    environment: ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - name: Validar aprovação
+        if: inputs.operation == 'apply'
+        env:
+          APPROVED: ${{ vars.APPROVED_COMMIT }}
+          OWNER: ${{ vars.DEPLOY_OWNER }}
+          BACKUP: ${{ inputs.backup }}
+        run: |
+          test "$APPROVED" = "$GITHUB_SHA"
+          test "$OWNER" = "$GITHUB_ACTOR"
+          test "$OWNER" = "$GITHUB_TRIGGERING_ACTOR"
+          test -n "$BACKUP"
+      - name: Conferir projeto e executar operação
+        env:
+          EXPECTED: ${{ inputs.project }}
+          OPERATION: ${{ inputs.operation }}
+          PROJECT_REF: ${{ vars.PROJECT_REF }}
+          POOL_HOST: ${{ vars.POOL_HOST }}
+          INSTALL_JOBS: ${{ vars.INSTALL_JOBS }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: bash supabase/ops/preview.sh "$EXPECTED" "$OPERATION"

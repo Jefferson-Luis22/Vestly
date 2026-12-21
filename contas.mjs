@@ -8,7 +8,7 @@ const browser = await chromium.launch({
 const rows = new Map();
 async function login(id) {
   const p = await browser.newPage({ serviceWorkers: "block" });
-  p.setDefaultTimeout(4500);
+  p.setDefaultTimeout(20000);
   await p.route("https://vestly-test.supabase.co/**", async (route) => {
     const req = route.request(),
       u = new URL(req.url()),

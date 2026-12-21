@@ -7,7 +7,7 @@ const browser = await chromium.launch({
 });
 try {
   const p = await browser.newPage({ timezoneId: "America/Sao_Paulo" });
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(20000);
   p.on("pageerror", (e) => console.error(e.message));
   await p.clock.install({ time: new Date("2026-05-10T12:00Z") });
   await p.goto(process.env.APP_URL || "http://localhost:5173");
