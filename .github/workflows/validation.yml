@@ -71,6 +71,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.5.6
-      - run: deno check --no-config --no-lock supabase/functions/*/index.ts
+      - run: deno check --no-config --no-lock supabase/functions/*/index.ts supabase/functions/worker/reconcile.test.ts
+      - run: deno run --cached-only --no-config --no-lock supabase/functions/worker/reconcile.test.ts
       - run: bash -n supabase/ops/preview.sh
       - uses: docker://rhysd/actionlint:1.7.9
