@@ -64,3 +64,23 @@ test("Versão oficial exige configuração online mesmo na branch de trabalho", 
   assert.equal(build().define["import.meta.env.VESTLY_PREVIEW"], "false");
   assert.equal(build().envPrefix, "VITE_");
 });
+
+test("Homologação online só aceita a instância de testes no Preview", (t) => {
+  const previous=process.env;
+  t.after(()=>{process.env=previous});
+  process.env={ VERCEL:"1", VERCEL_ENV:"preview",
+    VERCEL_GIT_COMMIT_REF:"codex/vestly-homologacao-online",
+    VITE_SUPABASE_URL:"https://yypsvqnktrhjejynapae.supabase.co",
+    VITE_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_mock", VITE_VAPID_PUBLIC:"não usar" };
+  const settings=()=>config({command:"build",mode:"production"});
+  assert.deepEqual(settings().envPrefix,[]);
+  assert.equal(settings().define["import.meta.env.VITE_VAPID_PUBLIC"],'""');
+  process.env.VERCEL_ENV="production";
+  assert.throws(settings,/apenas Vercel Preview/);
+  process.env.VERCEL_ENV="preview";
+  process.env.VITE_SUPABASE_URL="https://bloixdbcjvuzevqzlhun.supabase.co";
+  assert.throws(settings,/Supabase de testes/);
+  process.env.VITE_SUPABASE_URL="https://yypsvqnktrhjejynapae.supabase.co";
+  delete process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  assert.throws(settings,/chave publicável/);
+});

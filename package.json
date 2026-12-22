@@ -9,6 +9,7 @@
     "build:homologacao": "vite build --mode homologacao && node finish.mjs",
     "preview:send": "node --use-env-proxy scripts/preview.mjs --send",
     "preview:status": "node --use-env-proxy scripts/preview.mjs --status",
+    "build:staging": "vite build --mode homologacao-online && node finish.mjs",
     "dev": "vite",
     "check": "tsc --noEmit --allowImportingTsExtensions --skipLibCheck --jsx react --module esnext --moduleResolution bundler --target es2022 src.tsx"
   },
