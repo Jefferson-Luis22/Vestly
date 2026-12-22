@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Retrospectiva } from "./Retrospectiva";
 import { removeAccount } from "./removal.ts";
 import { Today } from "./Today";
 import { Shop } from "./Shop";
@@ -2009,6 +2010,7 @@ function App({ uid, exit }: any) {
         )}
         <section>
           <h3>Retrospectiva</h3>
+          <Retrospectiva start={a} end={b} filter={filter} rows={s} previous={previous} counts={v} />
           <p>
             Período anterior · {time(previous.min)} · {previous.total} questões
             · {pct(previous.rate)}
@@ -2053,7 +2055,7 @@ function App({ uid, exit }: any) {
               )
             }
           >
-            <Download /> Exportar relatório
+            <Download /> Exportar dados (JSON)
           </button>
         </section>
         <select value={metric} onChange={(e) => G(+e.target.value)}>
@@ -2118,7 +2120,7 @@ function App({ uid, exit }: any) {
               ])
             }
           >
-            <Download /> Baixar cartão
+            <Download /> Baixar cartão simples
           </button>
         </section>
       </>

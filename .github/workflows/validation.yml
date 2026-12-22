@@ -25,6 +25,7 @@ jobs:
           export APP_URL=http://127.0.0.1:4197
           curl -fsS --retry 5 --retry-connrefused "$APP_URL/" -o /dev/null
           node hoje.browser.mjs
+          node retrospectiva.browser.mjs
           node academic.mjs
           node mapa.mjs
           node verify.mjs "$APP_URL"
