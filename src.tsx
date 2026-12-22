@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { removeAccount } from "./removal.ts";
 import { Today } from "./Today";
 import { Shop } from "./Shop";
 import { Alerts, disconnect } from "./Alerts";
@@ -2354,20 +2355,20 @@ function App({ uid, exit }: any) {
             onClick={async () => {
               if (
                 prompt(
-                  "Para apagar a conta e todos os registros, digite EXCLUIR",
+                  "Para apagar os dados de estudo e a conta, digite EXCLUIR",
                 ) !== "EXCLUIR"
               )
                 return;
               if (db) {
-                const removed = await db.storage
-                  .from("vestly-backups")
-                  .remove([uid + "/copia.json"]);
-                if (removed.error)
-                  return alert("A conta foi mantida. Não foi possível confirmar a exclusão da cópia privada.");
-                if ((await db.rpc("remove_vestly_account")).error)
-                  return alert(
-                    "A cópia privada foi removida, mas a exclusão da conta falhou. Entre novamente para tentar de novo.",
-                  );
+                const token = (await db.auth.getSession()).data.session?.access_token;
+                if (!token) return alert("Entre novamente para excluir a conta.");
+                // Fixar a identidade durante a operação mesmo se outra aba trocar de conta.
+                const client = createClient(url, key, {
+                  global: { headers: { Authorization: "Bearer " + token } },
+                  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "vestly-removal" },
+                });
+                const message = await removeAccount(client, uid, token);
+                if (message) return alert(message);
               }
               localStorage.removeItem("vestly:pilot:" + uid);
               put(uid, null);

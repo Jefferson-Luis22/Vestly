@@ -21,12 +21,19 @@ if (process.env.LEGACY) {
   );
 }
 import { readdirSync } from "node:fs";
-for (const f of readdirSync("supabase/migrations").sort())
+const account = "20261201001200_account.sql";
+for (const f of readdirSync("supabase/migrations")
+  .sort()
+  .filter((f) => f !== account))
   await db.exec(readFileSync("supabase/migrations/" + f, "utf8"));
 await check();
 await db.exec(
   readFileSync("supabase/migrations/20261201000100_base.sql", "utf8"),
 );
+const migrateAccount = (dir) =>
+  db.exec(readFileSync("supabase/" + dir + "/" + account, "utf8"));
+await migrateAccount("migrations");
+await check();
 if (process.env.LEGACY) {
   assert.equal(
     (
@@ -151,4 +158,34 @@ await db.exec("reset role");
 await payment("event", { ...event, stamp: "2026-05-11", status: "refunded" });
 assert.equal((await shop("status")).status, "refunded");
 console.log("Cupom, reserva, aprovação, reenvio e reembolso OK");
+await db.exec(`reset role;
+create or replace function auth.jwt() returns jsonb language sql stable as $$
+ select jsonb_build_object('iat',floor(extract(epoch from now())), 'amr',
+ jsonb_build_array(jsonb_build_object('method',current_setting('app.method',true),
+ 'timestamp',floor(extract(epoch from now()))-current_setting('app.age')::int))) $$;
+set role authenticated; set app.age='0'; set app.uid='${b}'`);
+const remove = () => db.exec("select public.remove_vestly_account()");
+await assert.rejects(remove(), /Entre novamente/);
+await db.exec("set app.method='recovery'");
+await assert.rejects(remove(), /Entre novamente/);
+await db.exec("set app.method='password';set app.age='301'");
+await assert.rejects(remove(), /Entre novamente/);
+await db.exec(`set app.age='0';set app.uid='${a}'`);
+await assert.rejects(remove(), /Pedido vinculado/);
+await db.exec(`reset role`);
+await assert.rejects(
+  db.exec(`delete from auth.users where id='${a}'`),
+  /orders_buyer_fkey/,
+);
+await db.exec(`set role authenticated;set app.uid='${b}'`);
+await remove();
+await db.exec("reset role");
+assert.deepEqual((await db.query("select id from auth.users")).rows, [
+  { id: a },
+]);
+await migrateAccount("rollback");
+await check();
+await migrateAccount("migrations");
+await check();
+console.log("Exclusão, autenticação recente, pedidos e reversão OK");
 await db.close();

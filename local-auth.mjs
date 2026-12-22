@@ -16,7 +16,8 @@ assert.ok(
   config.API_URL === target && config.ANON_KEY,
   "Use a pilha local do Vestly",
 );
-function client() {
+import { removeAccount } from "./removal.ts";
+function client(token, failDelete = false) {
   return createClient(target, config.ANON_KEY, {
     auth: {
       persistSession: false,
@@ -24,7 +25,15 @@ function client() {
       detectSessionInUrl: false,
     },
     global: {
+      headers: token ? { Authorization: "Bearer " + token } : {},
       fetch: (url, opts) => {
+        if (
+          failDelete &&
+          new URL(url).pathname.endsWith("/rpc/remove_vestly_account")
+        )
+          return Promise.resolve(
+            Response.json({ message: "offline" }, { status: 503 }),
+          );
         assert.equal(new URL(url).origin, target);
         return fetch(url, { ...opts, redirect: "error" });
       },
@@ -151,6 +160,13 @@ try {
   );
   try {
     assert.ok((await backup(b.db).download(path)).error);
+    const token = (await ok(a.db.auth.getSession())).session.access_token;
+    assert.match(await removeAccount(client(token), b.id, token), /senha/);
+    assert.match(
+      await removeAccount(client(token, true), a.id, token),
+      /restaurada/,
+    );
+    console.log("Falha de exclusão simulada • cópia privada restaurada");
     assert.deepEqual(
       JSON.parse(await (await ok(backup(a.db).download(path))).text()),
       payload,
