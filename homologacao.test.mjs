@@ -4,7 +4,9 @@ import config from "./vite.config.ts";
 
 test("Vercel • só a prévia isolada da branch de trabalho ignora as integrações", (t) => {
   const previous = process.env;
-  t.after(() => { process.env = previous; });
+  t.after(() => {
+    process.env = previous;
+  });
   process.env = {
     ...previous,
     VERCEL: "1",
@@ -24,4 +26,19 @@ test("Vercel • só a prévia isolada da branch de trabalho ignora as integraç
   delete process.env.VERCEL;
   assert.deepEqual(settings("homologacao").envPrefix, []);
   assert.equal(settings().envPrefix, "VITE_");
+});
+
+import { branch, stateFor } from "./scripts/preview.mjs";
+test("Vercel • só confirma a prévia do projeto, branch e commit esperados", () => {
+  const meta = { githubCommitSha: "abc", githubCommitRef: branch };
+  const d = { name: "vestly-teste", meta, target: null, state: "READY" };
+  const others = [
+    { ...d, target: "production" },
+    { ...d, name: "outro" },
+    { ...d, meta: { ...meta, githubCommitRef: "main" } },
+    { ...d, meta: { ...meta, githubCommitSha: "antigo" } },
+  ];
+  assert.equal(stateFor(others, "abc"), "WAITING");
+  assert.equal(stateFor([...others, d], "abc"), "READY");
+  assert.equal(stateFor([{ ...d, readyState: "ERROR" }], "abc"), "ERROR");
 });

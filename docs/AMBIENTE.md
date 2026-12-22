@@ -42,3 +42,9 @@ A branch `codex/vestly-preparacao-comercial` prepara uma demonstração local qu
 2. Antes de compartilhar, verificar na página de entrada **VESTLY HOJE · PRÉVIA LOCAL**. Abrir o Vestly e salvar um perfil fictício. Conferir **Missão de hoje** em Início. Se a página pedir login online, interromper o teste e revisar a configuração de build.
 3. Conferir as permissões de compartilhamento da prévia com o destinatário e testar o endereço dele em uma janela privada. O endereço automático de uma prévia pode ser diferente do domínio fixo. Só anunciar a atualização do domínio fixo após conferir seu vínculo com o deployment certo e validar a mesma tela nele.
 4. Para suspender a demonstração, revogar o compartilhamento e retornar o alias de testes ao deployment anterior, se tiver sido alterado. Não apagar dados do navegador. Os registros desta prévia estão vinculados ao perfil e ao endereço onde foram criados.
+
+## Automação pelo Codex
+
+Após criar o commit de trabalho, execute `npm run preview:send` com Node 24.22 ou posterior da série 24. O comando confere a origem Git e a branch limpa, verifica tipos, executa testes, compila a demonstração e envia o commit validado para a mesma branch no GitHub. A integração Git da Vercel continua responsável pelo build remoto. Não há segunda implantação via API, alteração de domínio ou promoção.
+
+Para acompanhar o commit atual sem novo envio, execute `npm run preview:status`. A consulta usa apenas GET em api.vercel.com e exige VERCEL_TOKEN em Segredos. Se a conta tiver várias equipes, configure VERCEL_TEAM_ID para a equipe do projeto. Um erro após a confirmação no GitHub não desfaz o envio. Sem confirmação na API, verifique o acesso e repita apenas a consulta. READY indica que a Vercel concluiu o build da prévia, sem atestar o funcionamento da interface.

@@ -6,6 +6,8 @@
     "test": "node --test test.mjs anki.test.mjs today.test.mjs homologacao.test.mjs && node isolation.mjs",
     "build": "vite build && node finish.mjs",
     "build:homologacao": "vite build --mode homologacao && node finish.mjs",
+    "preview:send": "node --use-env-proxy scripts/preview.mjs --send",
+    "preview:status": "node --use-env-proxy scripts/preview.mjs --status",
     "dev": "vite",
     "check": "tsc --noEmit --allowImportingTsExtensions --skipLibCheck --jsx react --module esnext --moduleResolution bundler --target es2022 src.tsx"
   },
