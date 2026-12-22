@@ -377,7 +377,9 @@ function Root() {
             </>
           ) : (
             <>
-              {!db && <small>MODO LOCAL</small>}
+              {import.meta.env.VESTLY_PREVIEW ? (
+                <small>VESTLY HOJE · PRÉVIA LOCAL</small>
+              ) : !db && <small>MODO LOCAL</small>}
               {(!db || mode === "Entrar" || mode === "Cadastrar") && (
                 <p>
                   <strong>{offer}</strong>
@@ -385,7 +387,9 @@ function Root() {
               )}
               <h2>
                 {!db
-                  ? "Vamos começar?"
+                  ? import.meta.env.VESTLY_PREVIEW
+                    ? "O que estudar hoje?"
+                    : "Vamos começar?"
                   : mode === "Entrar"
                     ? "Boas-vindas"
                     : mode}
@@ -426,8 +430,9 @@ function Root() {
               ) : (
                 <>
                   <p>
-                    Modo de teste: não há conta online nem sincronização entre dispositivos. Seus estudos ficam neste navegador. Gerencie sua conta no
-                    Perfil antes de trocar de dispositivo ou limpar os dados.
+                    {import.meta.env.VESTLY_PREVIEW
+                      ? "Abra o Vestly e crie seu perfil de teste para ver a missão do dia. Os estudos ficam só neste navegador, sem sincronização com sua conta."
+                      : "Modo de teste: não há conta online nem sincronização entre dispositivos. Seus estudos ficam neste navegador. Gerencie sua conta no Perfil antes de trocar de dispositivo ou limpar os dados."}
                   </p>
                   <button className="primary" onClick={() => U("local")}>
                     Abrir Vestly <ArrowRight />

@@ -33,3 +33,12 @@ LEGACY=1 node database.mjs
 ```
 
 Veja os testes no Chromium e os demais serviços em `.github/workflows/validation.yml`. Não publique o build de contas simuladas.
+
+## Prévia do Vestly Hoje na Vercel
+
+A branch `codex/vestly-preparacao-comercial` prepara uma demonstração local quando a integração Git da Vercel expõe `VERCEL=1` e o nome da branch em `VERCEL_GIT_COMMIT_REF`. O build de demonstração ignora variáveis de integração do cliente e é interrompido se `VERCEL_ENV=production`. Para reproduzir sem as variáveis automáticas da Vercel, use `npm run build:homologacao`. A saída está em `dist`. As contas, salas e pagamentos online ficam fora dessa prévia.
+
+1. No projeto **vestly-teste** conectado ao repositório, conferir a aba **Deployments** e localizar a prévia do último commit da branch. Se necessário, usar **Create Deployment** e selecionar a branch de trabalho como origem em **Preview**. Não promover para produção.
+2. Antes de compartilhar, verificar na página de entrada **VESTLY HOJE · PRÉVIA LOCAL**. Abrir o Vestly e salvar um perfil fictício. Conferir **Missão de hoje** em Início. Se a página pedir login online, interromper o teste e revisar a configuração de build.
+3. Conferir as permissões de compartilhamento da prévia com o destinatário e testar o endereço dele em uma janela privada. O endereço automático de uma prévia pode ser diferente do domínio fixo. Só anunciar a atualização do domínio fixo após conferir seu vínculo com o deployment certo e validar a mesma tela nele.
+4. Para suspender a demonstração, revogar o compartilhamento e retornar o alias de testes ao deployment anterior, se tiver sido alterado. Não apagar dados do navegador. Os registros desta prévia estão vinculados ao perfil e ao endereço onde foram criados.
