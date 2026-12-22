@@ -45,6 +45,38 @@ export function interval(previous: number, grade: number) {
           Math.round(previous * (grade === 2 ? 2 : 3)),
         );
 }
+// Os registros de avaliação ficam do mais recente para o mais antigo.
+// Duas avaliações difíceis seguidas reduzem o próximo avanço só desse item.
+export function nextReview(
+  r: any,
+  grade: number,
+  intervals: number[],
+  rows: any[],
+) {
+  const last = rows
+    .filter((x) => x.t === 16 && x.kind === r.t && x.ref === r.id)
+    .slice(0, 2);
+  const struggling = last.length === 2 && last.every((x) => x.grade < 2);
+  const steps = grade === 1 ? -1 : (grade === 3 ? 2 : 1) - Number(struggling);
+  const current = Math.min(
+    intervals.length - 1,
+    Math.max(0, Number(r.index) || 0),
+  );
+  const index =
+    grade === 0
+      ? 0
+      : Math.max(0, Math.min(intervals.length - 1, current + steps));
+  const gap =
+    r.t === 5
+      ? interval(
+          Number(r.gap) || 0,
+          struggling ? Math.max(0, grade - 1) : grade,
+        )
+      : grade === 0
+        ? 1
+        : intervals[index];
+  return { index, gap: Math.min(3650, Math.max(1, gap || 1)) };
+}
 function numeric(x: unknown) {
   return (
     (typeof x === "number" ||
@@ -54,9 +86,30 @@ function numeric(x: unknown) {
 }
 export const norm = (x: unknown) =>
   String(x ?? "")
+    .normalize("NFC")
     .trim()
     .replace(/\s+/g, " ")
     .toLocaleLowerCase("pt-BR");
+export function topicsFor(
+  sub: string,
+  subjects: Record<string, string>,
+  rows: any[],
+) {
+  const names = new Map<string, string>();
+  const standard = Object.entries(subjects).find(
+    ([s]) => norm(s) === norm(sub),
+  );
+  for (const t of [
+    ...(standard?.[1] || "").split(","),
+    ...rows
+      .filter((x) => !x.archived && norm(x.sub) === norm(sub))
+      .map((x) => x.topic),
+  ]) {
+    if (typeof t === "string" && norm(t) && !names.has(norm(t)))
+      names.set(norm(t), t.trim());
+  }
+  return [...names.values()];
+}
 export const percent = (x: number | null) =>
   x == null
     ? "—"
@@ -206,47 +259,145 @@ export function byDay(rows: any[]) {
       : [r],
   );
 }
+// Um erro detalhado mantém sua origem mesmo se a matéria do estudo for corrigida.
+function unlinkErrors(rows: any[], r: any, retained: Set<string>) {
+  const dropped = new Set<string>();
+  const next = rows.flatMap((x) => {
+    if (x.id === r.id) return [];
+    if (x.general === r.id) {
+      if (retained.has(x.id)) return [x];
+      dropped.add(x.id);
+      return [];
+    }
+    if (x.attempt !== r.id || ![5, 6].includes(x.t) || retained.has(x.source))
+      return [x];
+    // A mesma questão pode ter outras tentativas incorretas.
+    const prior =
+      r.question &&
+      rows.find(
+        (a) =>
+          a.t === 2 &&
+          a.id !== r.id &&
+          a.question === r.question &&
+          +a.hit < +a.total,
+      );
+    if (prior)
+      return [{ ...x, attempt: prior.id, sub: prior.sub, topic: prior.topic }];
+    const original = r.details?.find(
+      (d: any) => (r.question || d.id) === x.source,
+    );
+    const edited =
+      x.fav ||
+      x.image ||
+      x.note ||
+      x.deck !== "Praticar" ||
+      x.front !== original?.front ||
+      x.back !== original?.back ||
+      rows.some((a) => a.t === 16 && a.ref === x.id);
+    // Preserva anotações e progresso pessoal como material independente.
+    if (edited) {
+      const { attempt, source, ...personal } = x;
+      return [personal];
+    }
+    dropped.add(x.id);
+    return [];
+  });
+  return next.flatMap((x) => {
+    if (x.t !== 1 || x.done || !dropped.has(x.reviewId)) return [x];
+    if (x.autoReview) return [];
+    const { reviewId, ...block } = x;
+    return [block];
+  });
+}
+export function removeRecord(rows: any[], r: any) {
+  if (r.t === 2) return unlinkErrors(rows, r, new Set());
+  return rows.flatMap((x) => {
+    if (x.id === r.id) return [];
+    if (x.t === 1 && x.reviewId === r.id && !x.done) {
+      if (x.autoReview) return [];
+      const { reviewId, ...block } = x;
+      return [block];
+    }
+    return [x];
+  });
+}
 export function reconcile(rows: any[], r: any, due: string) {
-  const mistakes = Math.max(0, score([r]).total - score([r]).correct);
-  const details = (r.details || []).slice(0, mistakes);
-  const next = rows.filter((x) => x.id !== r.id && x.general !== r.id);
+  const { total, correct } = score([r]);
+  const mistakes = total - correct;
+  const details = (r.details || [])
+    .slice(0, mistakes)
+    .map((d: any) => (d.id ? d : { ...d, id: crypto.randomUUID() }));
+  const oldStudy = rows.find((x) => x.id === r.id);
+  const retained = new Set<string>(details.map((d: any) => r.question || d.id));
+  const generalId = "general-" + r.id;
+  if (mistakes > details.length) retained.add(generalId);
+  const next = unlinkErrors(rows, oldStudy || r, retained);
+  const link = { sub: r.sub, topic: r.topic };
   if (mistakes > details.length) {
-    const old = rows.find((x) => x.general === r.id);
-    next.push({
-      id: "general-" + r.id,
+    const i = next.findIndex((x) => x.general === r.id);
+    const review = {
+      id: generalId,
       date: due,
       index: 0,
-      ...old,
+      ...next[i],
       t: 6,
-      sub: r.sub,
-      topic: r.topic,
+      ...link,
       general: r.id,
       remaining: mistakes - details.length,
-    });
+    };
+    if (i < 0) next.push(review);
+    else next[i] = review;
   }
   for (const detail of details) {
     const source = r.question || detail.id;
     for (const t of [5, 6]) {
-      const id = t === 5 ? "card-" + source : "review-" + detail.id;
-      const old = next.find((x) => x.id === id);
-      if (!old)
+      const prefix = t === 5 ? "card-" : "review-";
+      const i = next.findIndex((x) => x.t === t && x.source === source);
+      if (i < 0) {
         next.push({
-          id,
+          id: next.some((x) => x.id === prefix + source)
+            ? crypto.randomUUID()
+            : prefix + source,
           t,
           source,
           attempt: r.id,
           date: due,
           index: 0,
-          sub: r.sub,
-          topic: r.topic,
+          ...link,
           front: detail.front,
           back: detail.back,
           deck: "Praticar",
         });
-      else if (!old.back && detail.back) old.back = detail.back;
+      } else {
+        const old = next[i];
+        // Uma retificação antiga não deve substituir uma tentativa posterior.
+        if (oldStudy && old.attempt !== r.id) continue;
+        next[i] = {
+          ...old,
+          ...link,
+          attempt: r.id,
+          back: old.back || detail.back,
+          ...(old.attempt !== r.id && { date: due, index: 0, gap: 0 }),
+        };
+      }
     }
   }
-  return [r, ...next];
+  const linked = new Set(
+    next
+      .filter((x) => x.t === 6 && (x.general === r.id || x.attempt === r.id))
+      .map((x) => x.id),
+  );
+  return [
+    r.details ? { ...r, details } : r,
+    ...next.map((x) =>
+      x.t === 1 &&
+      !x.done &&
+      linked.has(x.reviewId) &&
+      (x.sub !== r.sub || x.topic !== r.topic)
+        ? { ...x, ...link }
+        : x,
+    ),
+  ];
 }
 export const minute = (s: string) =>
   Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
@@ -444,44 +595,224 @@ export function fitReviews(
 ) {
   if (!config?.auto) return rows;
   const known = new Map(previous.map((x) => [x.id, x.date]));
-  const blocks = rows.filter((x) => x.t === 1 && !x.archived);
+  const changes = rows
+    .filter((r) => r.t === 6 && r.topic && r.date && known.get(r.id) !== r.date)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!changes.length) return rows;
+  const today = dateKey(now);
+  const due = new Map(changes.map((r) => [r.id, r.date]));
+  const kept = rows.filter(
+    (x) =>
+      !(
+        x.t === 1 &&
+        !x.done &&
+        !x.archived &&
+        x.autoReview &&
+        due.has(x.reviewId) &&
+        x.date !== due.get(x.reviewId)
+      ),
+  );
+  const blocks = kept.filter((x) => x.t === 1 && !x.archived);
   const added: any[] = [];
-  for (const r of rows) {
-    if (r.t !== 6 || known.get(r.id) === r.date || !r.topic) continue;
-    const date = r.date < dateKey(now) ? dateKey(now) : r.date;
-    if (config.exam && date > config.exam) continue;
-    if (
-      blocks.some(
-        (x) =>
-          !x.done &&
-          x.reinforce &&
-          x.date === date &&
-          norm(x.sub) === norm(r.sub) &&
-          norm(x.topic) === norm(r.topic),
-      )
-    )
-      continue;
-    const earliest =
-      date === dateKey(now) ? now.getHours() * 60 + now.getMinutes() + 1 : 0;
-    const slot = windows(date, config, blocks).find(
-      (x) =>
-        x.capacity >= config.size &&
-        x.b - Math.max(x.a, earliest) >= config.size,
-    );
-    if (!slot) continue;
-    const item = {
-      t: 1,
-      id: crypto.randomUUID(),
-      sub: r.sub,
-      topic: r.topic,
-      date,
-      start: hm(Math.max(earliest, slot.a)),
-      min: config.size,
-      reinforce: true,
-      reviewId: r.id,
-    };
+  for (const r of changes) {
+    const date = r.date < today ? today : r.date;
+    if ((config.exam && date > config.exam) || hasReview(blocks, r)) continue;
+    const time = findTime(config, blocks, date, date, config.size, now);
+    if (!time) continue;
+    const item = { ...reviewBlock(r, config.size), ...time };
     added.push(item);
     blocks.push(item);
   }
-  return added.length ? [...added, ...rows] : rows;
+  return added.length || kept.length !== rows.length
+    ? [...added, ...kept]
+    : rows;
+}
+
+type PlanConfig = Routine & {
+  size: number;
+  exam?: string;
+  auto?: string;
+  topics: string;
+};
+export type PlanMode =
+  "Novo" | "Trocar" | "Leve" | "Hoje" | "Semana" | "Descanso" | "Atrasados";
+function readTopics({ topics, size }: PlanConfig, subs: string[]) {
+  return topics.split("\n").flatMap((line, i) => {
+    if (!line.trim()) return [];
+    const [name, topic, minutes, extra] = line.split("|").map((s) => s.trim());
+    const sub = subs.find((s) => norm(s) === norm(name));
+    if (!sub) throw Error(`Linha ${i + 1} · Escolha uma matéria cadastrada.`);
+    if (!topic || extra != null)
+      throw Error(`Linha ${i + 1} · Use Matéria | Assunto | Minutos.`);
+    if (minutes && (!/^\d+$/.test(minutes) || +minutes < 1 || +minutes > 1440))
+      throw Error(`Linha ${i + 1} · Informe entre 1 e 1440 minutos.`);
+    return [
+      {
+        t: 1,
+        id: crypto.randomUUID(),
+        sub,
+        topic,
+        min: minutes ? +minutes : size,
+      },
+    ];
+  });
+}
+
+function findTime(
+  config: Routine,
+  plan: any[],
+  start: string,
+  end: string,
+  min: number,
+  now: Date,
+) {
+  if (
+    min > config.cap ||
+    min <= 0 ||
+    min > minute(config.sleep) - minute(config.wake)
+  )
+    return;
+  const today = dateKey(now);
+  for (let d = start; d <= end; d = shift(d, 1)) {
+    const earliest =
+      d === today ? now.getHours() * 60 + now.getMinutes() + 1 : 0;
+    const slot = windows(d, config, plan).find(
+      (x) => x.capacity >= min && x.b - Math.max(x.a, earliest) >= min,
+    );
+    if (slot) return { date: d, start: hm(Math.max(slot.a, earliest)) };
+  }
+}
+
+function hasReview(plan: any[], review: any) {
+  return plan.some(
+    (x) =>
+      !x.done &&
+      x.reinforce &&
+      norm(x.sub) === norm(review.sub) &&
+      norm(x.topic) === norm(review.topic),
+  );
+}
+function reviewBlock(r: any, size: number) {
+  return {
+    t: 1,
+    id: crypto.randomUUID(),
+    sub: r.sub,
+    topic: r.topic,
+    min: size,
+    reinforce: true,
+    reviewId: r.id,
+    autoReview: true,
+  };
+}
+
+// O bloco original só sai quando todos os seus minutos couberem na proposta.
+export function planChanges(
+  rows: any[],
+  config: PlanConfig,
+  mode: PlanMode,
+  subs: string[],
+  now: Date,
+) {
+  const today = dateKey(now),
+    tomorrow = shift(today, 1);
+  const creating = mode === "Novo" || mode === "Trocar";
+  const end = config.exam || shift(today, creating ? 6 : 13);
+  if (end < today || end > shift(today, 1095))
+    throw Error("Atualize a data da prova na rotina.");
+  const active = rows.filter((x) => x.t === 1 && !x.archived);
+  const priority = (x: any) =>
+    x.priority === "Alta" ? 0 : x.priority === "Baixa" ? 2 : 1;
+  const candidates = active
+    .filter((x) => {
+      if (x.done || mode === "Novo") return false;
+      if (mode === "Atrasados") return x.date < today;
+      if (mode === "Trocar") return x.date >= today && !x.reinforce;
+      if (mode === "Semana")
+        return (
+          x.date >= today && x.date <= shift(today, 6) && x.priority !== "Alta"
+        );
+      return x.date === today;
+    })
+    .sort(
+      (a, b) =>
+        priority(a) - priority(b) ||
+        a.date.localeCompare(b.date) ||
+        a.start.localeCompare(b.start),
+    );
+  const moves: any[] = [],
+    added: any[] = [],
+    out: any[] = [];
+  let plan = active;
+  if (creating) {
+    const tasks = readTopics(config, subs);
+    if (mode === "Trocar" && !tasks.length)
+      throw Error("Informe ao menos um assunto para substituir o cronograma.");
+    moves.push(...candidates);
+    plan = active.filter((x) => !moves.includes(x));
+    const queue: any[] = [];
+    if (config.auto) {
+      const reviews = rows
+        .filter((r) => r.t === 6 && r.topic && r.date <= end)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      for (const r of reviews) {
+        if (!hasReview(plan, r) && !hasReview(queue, r))
+          queue.push({ ...reviewBlock(r, config.size), after: r.date });
+      }
+    }
+    for (const item of [...queue, ...tasks]) {
+      const time = findTime(
+        config,
+        [...plan, ...added],
+        item.after > today ? item.after : today,
+        end,
+        item.min,
+        now,
+      );
+      if (time) added.push({ ...item, ...time });
+      else out.push(item);
+    }
+  } else {
+    let lightAvailable = mode === "Leve";
+    for (const item of candidates) {
+      const other = plan.filter((x) => x.id !== item.id);
+      const lightMin = Math.min(+item.min, 10);
+      const light =
+        lightAvailable && findTime(config, other, today, today, lightMin, now);
+      const remaining = Number(item.min) - (light ? lightMin : 0);
+      const start =
+        mode === "Semana"
+          ? shift(today, 7)
+          : mode === "Descanso" || mode === "Leve"
+            ? tomorrow
+            : today;
+      const time =
+        remaining > 0 && findTime(config, other, start, end, remaining, now);
+      if (remaining > 0 && !time) {
+        out.push(item);
+        continue;
+      }
+      const parts = [];
+      if (light) {
+        lightAvailable = false;
+        parts.push({ ...item, ...light, min: lightMin });
+      }
+      if (time)
+        parts.push({
+          ...item,
+          ...time,
+          min: remaining,
+          id: light ? crypto.randomUUID() : item.id,
+        });
+      if (
+        parts.length === 1 &&
+        parts[0].date === item.date &&
+        parts[0].start === item.start
+      )
+        continue;
+      moves.push(item);
+      added.push(...parts);
+      plan = [...other, ...parts];
+    }
+  }
+  return { moves, added, out, config, mode, source: rows };
 }

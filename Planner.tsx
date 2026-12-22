@@ -1,7 +1,17 @@
 import { PdfInput } from "./PdfInput";
 import React, { useState } from "react";
-import { undoPlan, windows, hm, minute, shift, norm } from "./logic";
-export function Planner({ db, data, save, today, subs }: any) {
+import {
+  undoPlan,
+  windows,
+  hm,
+  minute,
+  shift,
+  dateKey,
+  planChanges,
+  topicsFor,
+  type PlanMode,
+} from "./logic";
+export function Planner({ db, data, save, today, subs, subjects = {} }: any) {
   const { rows, routine: r, p } = data;
   const [locks, set] = useState<any[]>(r?.locks || []),
     [preview, show] = useState<any>(null),
@@ -9,151 +19,72 @@ export function Planner({ db, data, save, today, subs }: any) {
   const [thinking, think] = useState(false);
   const [route, choose] = useState("");
   const active = rows.filter((x: any) => x.t === 1 && !x.archived);
-  function propose(config: any, mode: string) {
-    const next = shift(today, 1);
-    const moves = active.filter(
-      (x: any) =>
-        !x.done &&
-        x.date >= today &&
-        (mode === "Semana"
-          ? x.date <= shift(today, 6) && x.priority !== "Alta"
-          : mode === "Trocar"
-            ? !x.reinforce
-            : mode !== "Novo" && x.date === today),
-    );
-    const keep = active.filter((x: any) => !moves.includes(x)),
-      added: any[] = [],
-      out: any[] = [];
-    const queue =
-      mode === "Novo" || mode === "Trocar"
-        ? config.topics
-            .split("\n")
-            .filter(Boolean)
-            .map((line: string) => {
-              const [sub, topic, min] = line.split("|").map((x) => x.trim());
-              if (
-                !subs.includes(sub) ||
-                !topic ||
-                (min && (!Number.isInteger(+min) || +min <= 0))
-              )
-                throw Error("Confira matéria, assunto e minutos.");
-              return {
-                id: crypto.randomUUID(),
-                sub,
-                topic,
-                min: min ? +min : config.size,
-                t: 1,
-              };
-            })
-        : mode === "Descanso"
-          ? []
-          : mode === "Leve"
-            ? moves.slice(0, 1).map((x) => ({ ...x, min: 10 }))
-            : moves;
-    if (config.auto && ["Novo", "Trocar"].includes(mode))
-      for (const x of rows.filter((x: any) => x.t === 6)) {
-        if (
-          ![...queue, ...keep].some(
-            (z: any) =>
-              z.reinforce &&
-              norm(z.topic) === norm(x.topic) &&
-              norm(z.sub) === norm(x.sub),
-          )
-        )
-          queue.unshift({
-            t: 1,
-            id: crypto.randomUUID(),
-            sub: x.sub,
-            topic: x.topic,
-            min: config.size,
-            reinforce: true,
-            reviewId: x.id,
-            after: x.date,
-          });
-      }
-    for (const item of queue) {
-      let found = false;
-      for (
-        let d =
-          mode === "Hoje"
-            ? shift(next, 1)
-            : mode === "Semana"
-              ? shift(today, 7)
-              : today;
-        d <=
-        (mode === "Leve"
-          ? today
-          : config.exam ||
-            shift(today, mode === "Novo" || mode === "Trocar" ? 6 : 13));
-        d = shift(d, 1)
-      ) {
-        if (item.after && d < item.after) continue;
-        const now = new Date(),
-          earliest =
-            d === today ? now.getHours() * 60 + now.getMinutes() + 1 : 0;
-        const slot = windows(d, config, [...keep, ...added]).find(
-          (x) =>
-            x.capacity >= +item.min &&
-            x.b - Math.max(x.a, earliest) >= +item.min,
-        );
-        if (slot) {
-          added.push({
-            ...item,
-            start: hm(Math.max(slot.a, earliest)),
-            date: d,
-          });
-          found = true;
-          break;
-        }
-      }
-      if (!found) out.push(item);
+  const [subject, setSubject] = useState<string>(subs[0]);
+  const [quickTopic, setQuickTopic] = useState("");
+  const overdue = active.filter((x: any) => !x.done && x.date < today);
+  function propose(config: any, mode: PlanMode) {
+    show(null);
+    try {
+      const change = planChanges(rows, config, mode, subs, new Date());
+      show(change);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Confira os horários da rotina.");
     }
-    show({ moves, added, out, config, mode, source: rows });
   }
-  const run = (mode: string) => {
+  const run = (mode: PlanMode) => {
     if (!r) return choose("Já tenho minha rotina");
     propose(r, mode);
   };
+  const blocked =
+    preview?.mode === "Trocar" && preview.out.some((x: any) => !x.reinforce);
+  const unchanged =
+    preview &&
+    !["Novo", "Trocar"].includes(preview.mode) &&
+    !preview.moves.length;
   return (
     <section>
       <h2>Monte aqui seu cronograma</h2>
       <PdfInput
         db={db}
         accept={(s: string) => {
+          show(null);
           change(s);
           choose("Tenho um PDF");
         }}
       />
       <div className="line">
         {["Não tenho PDF", "Já tenho minha rotina"].map((x) => (
-          <button key={x} onClick={() => choose(x)}>
+          <button
+            key={x}
+            onClick={() => {
+              show(null);
+              choose(x);
+            }}
+          >
             {x}
           </button>
         ))}
       </div>
       {route && (
         <form
+          onChange={() => show(null)}
           onSubmit={(e) => {
             e.preventDefault();
             const f: any = Object.fromEntries(new FormData(e.currentTarget));
             if (minute(f.wake) >= minute(f.sleep))
               return alert("Confira a janela entre acordar e dormir.");
-            try {
-              propose(
-                {
-                  ...f,
-                  topics,
-                  locks,
-                  margin: +f.margin,
-                  pause: +f.pause,
-                  cap: +f.cap,
-                  size: +f.size,
-                },
-                f.mode,
-              );
-            } catch (e) {
-              alert(String(e));
-            }
+            propose(
+              {
+                ...f,
+                topics,
+                locks,
+                margin: +f.margin,
+                pause: +f.pause,
+                cap: +f.cap,
+                size: +f.size,
+              },
+              f.mode,
+            );
           }}
         >
           <h3>{route}</h3>
@@ -223,7 +154,10 @@ export function Planner({ db, data, save, today, subs }: any) {
               })}
               <button
                 type="button"
-                onClick={() => set(locks.filter((_, n) => i !== n))}
+                onClick={() => {
+                  show(null);
+                  set(locks.filter((_, n) => i !== n));
+                }}
               >
                 Excluir série
               </button>
@@ -231,11 +165,57 @@ export function Planner({ db, data, save, today, subs }: any) {
           ))}
           <button
             type="button"
-            onClick={() =>
-              set([...locks, { name: "", days: "12345", start: "", end: "" }])
-            }
+            onClick={() => {
+              show(null);
+              set([...locks, { name: "", days: "12345", start: "", end: "" }]);
+            }}
           >
             Adicionar compromisso
+          </button>
+          <div className="two">
+            <label>
+              Matéria para o cronograma
+              <select
+                value={subject}
+                onChange={(e) => {
+                  setSubject(e.target.value);
+                  setQuickTopic("");
+                }}
+              >
+                {subs.map((s: string) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Assunto para o cronograma
+              <input
+                list="plan-topics"
+                value={quickTopic}
+                onChange={(e) => setQuickTopic(e.target.value)}
+                placeholder="Digite ou escolha um assunto"
+              />
+              <datalist id="plan-topics">
+                {topicsFor(subject, subjects, rows).map((x) => (
+                  <option key={x} value={x} />
+                ))}
+              </datalist>
+            </label>
+          </div>
+          <button
+            type="button"
+            disabled={!quickTopic.trim() || quickTopic.includes("|")}
+            onClick={() => {
+              show(null);
+              change(
+                [topics.trim(), subject + " | " + quickTopic.trim()]
+                  .filter(Boolean)
+                  .join("\n"),
+              );
+              setQuickTopic("");
+            }}
+          >
+            Adicionar à lista
           </button>
           <label>
             Por prioridade, uma linha por assunto. Minutos opcionais
@@ -266,8 +246,10 @@ export function Planner({ db, data, save, today, subs }: any) {
                   body: { lines },
                 });
                 if (error || !Array.isArray(data)) throw Error();
-                if (confirm("Usar esta ordem na prévia?\n" + data.join("\n")))
+                if (confirm("Usar esta ordem na prévia?\n" + data.join("\n"))) {
+                  show(null);
                   change(data.join("\n"));
+                }
               } catch {
                 alert(
                   "Sugestão indisponível. A ordem manual continua disponível.",
@@ -295,9 +277,20 @@ export function Planner({ db, data, save, today, subs }: any) {
           <button className="primary">Ver prévia</button>
         </form>
       )}
-      <details open={route === "replan"}>
+      <details>
         <summary>Não consegui, replaneja pra mim</summary>
         {!r && <p>Informe sua rotina para encontrar horários livres.</p>}
+        <p>
+          Reorganize as pendências de hoje ou deixe a semana para os próximos
+          sete dias, mantendo a prioridade alta. Um dia leve reserva até dez
+          minutos agora e redistribui o restante. Descansar adia os blocos a
+          partir de amanhã.
+        </p>
+        {!!overdue.length && (
+          <button onClick={() => run("Atrasados")}>
+            Encaixar atrasados ({overdue.length})
+          </button>
+        )}
         <div className="line">
           {[
             "Só hoje bagunçou",
@@ -307,7 +300,9 @@ export function Planner({ db, data, save, today, subs }: any) {
           ].map((l, i) => (
             <button
               key={l}
-              onClick={() => run(["Hoje", "Semana", "Leve", "Descanso"][i])}
+              onClick={() =>
+                run((["Hoje", "Semana", "Leve", "Descanso"] as const)[i])
+              }
             >
               {l}
             </button>
@@ -316,7 +311,9 @@ export function Planner({ db, data, save, today, subs }: any) {
       </details>
       {preview && (
         <div>
-          <h3>Prévia · {preview.mode}</h3>
+          <h3 role="status">
+            Prévia · {preview.mode} · {preview.added.length} blocos propostos
+          </h3>
           <p>
             Janelas de hoje antes do ajuste{" "}
             {windows(today, preview.config, active)
@@ -325,24 +322,43 @@ export function Planner({ db, data, save, today, subs }: any) {
           </p>
           {preview.moves.map((x: any) => (
             <p key={x.id}>
-              Sai · {x.date} {x.start} {x.topic}
+              Sai · {x.date} {x.start} · {x.sub} · {x.topic}
             </p>
           ))}
           {preview.added.map((x: any) => (
             <p key={x.id}>
-              Entra · {x.date} {x.start} {x.topic} · {x.min} min
+              Entra · {x.date} {x.start} · {x.sub} · {x.topic} · {x.min} min
             </p>
           ))}
           {preview.out.map((x: any) => (
-            <p key={x.id}>Sem horário · {x.topic}</p>
+            <p key={x.id}>
+              Sem horário · {x.sub} · {x.topic} · {x.min} min{" "}
+              {x.start && "· mantido no horário original"}
+            </p>
           ))}
-          {!preview.added.length && (
-            <p>Sem novos blocos. Você pode descansar.</p>
-          )}
+          {!preview.added.length && <p>Não há novos blocos nesta prévia.</p>}
           <p>Os demais blocos ficam como estão.</p>
+          {blocked && (
+            <p role="alert">
+              Faltou espaço para a nova lista. Ajuste a rotina antes de
+              substituir o plano.
+            </p>
+          )}
           <button
             className="primary"
+            disabled={blocked || unchanged}
             onClick={async () => {
+              const now = new Date();
+              if (
+                preview.added.some(
+                  (x: any) =>
+                    x.date < dateKey(now) ||
+                    (x.date === dateKey(now) &&
+                      minute(x.start) <=
+                        now.getHours() * 60 + now.getMinutes()),
+                )
+              )
+                return alert("Um dos horários já passou. Refaça a prévia.");
               if (rows !== preview.source)
                 return alert(
                   "Plano atualizado em outro aparelho. Refaça a prévia.",
