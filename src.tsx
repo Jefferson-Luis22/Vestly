@@ -252,8 +252,10 @@ function Root() {
     if (!db) return;
     let sub = db.auth.onAuthStateChange((event, s) => {
       if (event === "INITIAL_SESSION" && authRedirect) {
-        if (!s || location.hash || authRedirect === "error") {
-          history.replaceState(history.state, "", location.pathname + location.search);
+        // Supabase can leave an empty fragment after consuming a valid link.
+        const invalid = !s || !!location.hash || authRedirect === "error";
+        history.replaceState(history.state, "", location.pathname + location.search);
+        if (invalid) {
           S("O link expirou ou é inválido. Solicite outro ou entre com sua senha.");
         } else if (authRedirect === "recovery") M("Nova senha");
       }

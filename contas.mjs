@@ -52,7 +52,9 @@ async function accountPage() {
         },
       });
     }
-    const id = /^Bearer token(Ana|Beto)$/.exec(req.headers().authorization)?.[1];
+    const id = /^Bearer token(Ana|Beto)$/.exec(
+      req.headers().authorization,
+    )?.[1];
     if (!id) return reply({}, 403);
     if (u.pathname === "/auth/v1/logout") {
       events.push([id, "logout", u.searchParams.get("scope")]);
@@ -61,10 +63,16 @@ async function accountPage() {
     if (u.pathname === "/auth/v1/user") {
       if (method === "PUT") assert.ok(req.postDataJSON().password);
       events.push([id, method]);
-      return reply({ id, email: id + "@example.test", app_metadata: {}, user_metadata: {} });
+      return reply({
+        id,
+        email: id + "@example.test",
+        app_metadata: {},
+        user_metadata: {},
+      });
     }
     if (u.pathname === "/rest/v1/rpc/study") return reply(null);
     if (u.pathname === "/rest/v1/rpc/shop") return reply({});
+    if (u.pathname === "/rest/v1/rpc/rooms") return reply([]);
     if (u.pathname !== "/rest/v1/vestly") return reply({}, 403);
     const row = rows.get(id);
     if (method !== "POST" && u.searchParams.get("owner") !== "eq." + id)
@@ -111,7 +119,7 @@ async function create(id) {
 async function authFlows() {
   const p = await page();
   const requests = [];
-  await p.route("https://vestly-test.supabase.co/**", async route => {
+  await p.route("https://vestly-test.supabase.co/**", async (route) => {
     const req = route.request();
     const u = new URL(req.url());
     const headers = { "access-control-allow-origin": "*" };
@@ -121,12 +129,33 @@ async function authFlows() {
       assert.equal(u.searchParams.get("redirect_to"), app);
     if (u.pathname === "/auth/v1/signup") {
       assert.equal(req.postDataJSON().email, "novo@example.test");
-      return route.fulfill({ json: { id: "new-user", email: "novo@example.test", app_metadata: {}, user_metadata: {}, aud: "authenticated", created_at: new Date().toISOString() }, headers });
+      return route.fulfill({
+        json: {
+          id: "new-user",
+          email: "novo@example.test",
+          app_metadata: {},
+          user_metadata: {},
+          aud: "authenticated",
+          created_at: new Date().toISOString(),
+        },
+        headers,
+      });
     }
-    if (u.pathname === "/auth/v1/recover") return route.fulfill({ json: {}, headers });
-    return route.fulfill({ status: 400, json: { code: "invalid_credentials", error_code: "invalid_credentials", msg: "Invalid login credentials" }, headers: { ...headers, "x-sb-error-code": "invalid_credentials" } });
+    if (u.pathname === "/auth/v1/recover")
+      return route.fulfill({ json: {}, headers });
+    return route.fulfill({
+      status: 400,
+      json: {
+        code: "invalid_credentials",
+        error_code: "invalid_credentials",
+        msg: "Invalid login credentials",
+      },
+      headers: { ...headers, "x-sb-error-code": "invalid_credentials" },
+    });
   });
-  await p.goto(app + "#error=access_denied&error_code=otp_expired&type=recovery");
+  await p.goto(
+    app + "#error=access_denied&error_code=otp_expired&type=recovery",
+  );
   await p.getByText(/O link expirou ou é inválido/).waitFor();
   assert.equal(p.url(), app);
   assert.equal(await p.getByRole("button", { name: "Nova senha" }).count(), 0);
@@ -141,17 +170,26 @@ async function authFlows() {
   await p.getByRole("button", { name: "Recuperar senha", exact: true }).click();
   await p.fill("[name=email]", "novo@example.test");
   await p.getByRole("button", { name: "Recuperar senha", exact: true }).click();
-  await p.getByText("Se a conta existir, confira seu e-mail para recuperar a senha.").waitFor();
+  await p
+    .getByText("Se a conta existir, confira seu e-mail para recuperar a senha.")
+    .waitFor();
   assert.deepEqual(requests, ["/auth/v1/signup", "/auth/v1/recover"]);
   await p.fill("[name=email]", "novo@example.test");
   await p.fill("[name=password]", "simulado123");
   await p.getByRole("button", { name: "Entrar", exact: true }).click();
   await p.getByText("E-mail ou senha incorretos.").waitFor();
-  assert.deepEqual(requests, ["/auth/v1/signup", "/auth/v1/recover", "/auth/v1/token"]);
+  assert.deepEqual(requests, [
+    "/auth/v1/signup",
+    "/auth/v1/recover",
+    "/auth/v1/token",
+  ]);
   await p.close();
 }
 async function checkRedirects() {
-  const callback = (type) => app + "#access_token=tokenAna&refresh_token=fixture&token_type=bearer&expires_in=3600&type=" + type;
+  const callback = (type) =>
+    app +
+    "#access_token=tokenAna&refresh_token=fixture&token_type=bearer&expires_in=3600&type=" +
+    type;
   const signup = await accountPage();
   await signup.goto(callback("signup"));
   await signup.getByText("80%").first().waitFor();
@@ -163,7 +201,12 @@ async function checkRedirects() {
   await login("Beto", signup);
   await signup.getByText("Registrar estudo", { exact: true }).first().waitFor();
   assert.equal(await signup.getByText("80%").count(), 0);
-  assert.ok(events.some(([id, action, scope]) => id === "Ana" && action === "logout" && scope === "local"));
+  assert.ok(
+    events.some(
+      ([id, action, scope]) =>
+        id === "Ana" && action === "logout" && scope === "local",
+    ),
+  );
   await signup.close();
 
   const recovery = await accountPage();
@@ -173,13 +216,20 @@ async function checkRedirects() {
   await recovery.fill("[name=password]", "nova-senha-simulada");
   await recovery.getByRole("button", { name: "Nova senha" }).click();
   await recovery.getByText("80%").first().waitFor();
-  assert.equal(events.filter(([id, action]) => id === "Ana" && action === "PUT").length, 1);
+  assert.equal(
+    events.filter(([id, action]) => id === "Ana" && action === "PUT").length,
+    1,
+  );
   await recovery.close();
-  console.log("OK • redirecionamento de cadastro e recuperação, troca de senha, saída e outra conta no mesmo aparelho");
+  console.log(
+    "OK • redirecionamento de cadastro e recuperação, troca de senha, saída e outra conta no mesmo aparelho",
+  );
 }
 try {
   await authFlows();
-  console.log("OK • link expirado, cadastro, pedido de recuperação e login inválido");
+  console.log(
+    "OK • link expirado, cadastro, pedido de recuperação e login inválido",
+  );
   const a = await create("Ana"),
     b = await create("Beto"),
     a2 = await login("Ana");
@@ -202,21 +252,26 @@ try {
   assert.equal(await b.getByText("80%").count(), 0);
   assert.equal(rows.get("Beto").version, 1);
   assert.equal(rows.get("Ana").version, 2);
-  console.log("OK • duas contas simuladas, três contextos, sincronização e isolamento");
+  console.log(
+    "OK • duas contas simuladas, três contextos, sincronização e isolamento",
+  );
   await click(a2, "Registrar estudo");
   await a2.fill("[name=topic]", "Rascunho local");
   await a2.fill("[name=min]", "45");
   // Advance the server while Ana is editing. Never replace her draft silently.
   const latest = structuredClone(rows.get("Ana"));
   latest.version++;
-  latest.payload.p.name = "Ana atualizada";
+  latest.payload.p.name = "Anabela";
   rows.set("Ana", latest);
   await click(a2, "Salvar");
   await a2.getByText(/Outro aparelho salvou antes/).waitFor();
   assert.equal(await a2.inputValue("[name=topic]"), "Rascunho local");
   assert.deepEqual(rows.get("Ana"), latest);
   await a2.getByRole("button", { name: "Fechar", exact: true }).click();
-  await a2.getByText(/Olá, Ana atualizada/).first().waitFor();
+  await a2
+    .getByText(/Olá, Anabela/)
+    .first()
+    .waitFor();
   await Promise.all([a.close(), a2.close(), b.close()]);
   console.log("OK • conflito preserva a edição e o documento remoto");
   await checkRedirects();
