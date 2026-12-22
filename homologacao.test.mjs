@@ -42,3 +42,25 @@ test("Vercel • só confirma a prévia do projeto, branch e commit esperados", 
   assert.equal(stateFor([...others, d], "abc"), "READY");
   assert.equal(stateFor([{ ...d, readyState: "ERROR" }], "abc"), "ERROR");
 });
+
+test("Versão oficial exige configuração online mesmo na branch de trabalho", (t) => {
+  const previous = process.env;
+  t.after(() => {
+    process.env = previous;
+  });
+  process.env = {
+    ...previous,
+    VERCEL: "1",
+    VERCEL_ENV: "production",
+    VERCEL_GIT_COMMIT_REF: branch,
+    VITE_SUPABASE_URL: "https://vestly-test.supabase.co",
+    VITE_SUPABASE_PUBLISHABLE_KEY: "",
+  };
+  const build = () => config({ mode: "oficial", command: "build" });
+  assert.throws(build, /Supabase/);
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY = "sb_secret_fake";
+  assert.throws(build, /Supabase/);
+  process.env.VITE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mock";
+  assert.equal(build().define["import.meta.env.VESTLY_PREVIEW"], "false");
+  assert.equal(build().envPrefix, "VITE_");
+});

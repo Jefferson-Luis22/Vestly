@@ -62,7 +62,7 @@ const confirmations: Record<string, string> = {
   delete:
     "Excluir a sala para todos? Os registros individuais de estudo serão mantidos.",
   leave: "Sair da sala? Para voltar, peça um novo convite ao anfitrião.",
-  rotate: "Invalidar o link atual e gerar um novo convite de uso único?",
+  rotate: "Invalidar o link atual e gerar um novo convite?",
 };
 
 export function Rooms({
@@ -120,7 +120,10 @@ export function Rooms({
           ? await rpc<Member[]>("view", { room, period }, request.signal)
           : [];
         if (live && !pending.current) {
-          setRooms(list);
+          // A RPC anterior só devolve o código ao anfitrião.
+          setRooms(
+            list.map((x) => ({ ...x, host: x.host ?? Boolean(x.code) })),
+          );
           setMembers(people);
           setUnavailable(false);
           setReceived(performance.now());
@@ -227,7 +230,7 @@ export function Rooms({
       await navigator.clipboard.writeText(url.href);
       setNotice("Link copiado. Envie em particular para uma pessoa.");
     } catch {
-      prompt("Copie seu convite de uso único", url.href);
+      prompt("Copie seu convite privado", url.href);
     }
   }
 
@@ -335,8 +338,9 @@ export function Rooms({
             {current.host ? (
               <>
                 <p>
-                  Um convidado por link. O convite é trocado após cada entrada e
-                  vence em 24 horas.
+                  {current.expires
+                    ? "Um convidado por link. O convite é trocado após cada entrada e vence em 24 horas."
+                    : "Compartilhe em privado e revogue o link após a entrada."}
                 </p>
                 {current.expires && (
                   <small>

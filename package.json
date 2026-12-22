@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test test.mjs anki.test.mjs today.test.mjs homologacao.test.mjs && node isolation.mjs",
     "build": "vite build && node finish.mjs",
+    "build:oficial": "vite build --mode oficial && node finish.mjs",
     "build:homologacao": "vite build --mode homologacao && node finish.mjs",
     "preview:send": "node --use-env-proxy scripts/preview.mjs --send",
     "preview:status": "node --use-env-proxy scripts/preview.mjs --status",
@@ -37,5 +38,8 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@sparticuz/chromium": "^141.0.0"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
