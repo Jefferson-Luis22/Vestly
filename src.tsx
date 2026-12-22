@@ -53,6 +53,7 @@ import "katex/dist/katex.min.css";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import { logo, Mountain } from "./art";
+import { AnkiTransfer } from "./AnkiTransfer";
 import { Planner } from "./Planner";
 import { fits } from "./logic";
 import { Practice } from "./Practice";
@@ -70,14 +71,21 @@ import {
   dateKey,
   shift,
   score,
-  interval,
+  nextReview, removeRecord, topicsFor,
 } from "./logic";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+// Supabase consumes the hash before React necessarily subscribes to recovery.
+// Retain the kind of redirect, never a copy of its credentials.
+const authRedirect = ((hash: URLSearchParams) =>
+  hash.has("error") || hash.has("error_code") ? "error" :
+  hash.has("access_token") || hash.get("type") === "recovery"
+    ? hash.get("type") || "login" : ""
+)(new URLSearchParams(location.hash.slice(1)));
 const db = url && key ? createClient(url, key) : null,
   base = location.href.split(/[?#]/)[0];
 const offer =
-  "R$ 159,90 em pagamento único. Acesso vitalício a todas as funcionalidades na sua conta pessoal. Sem mensalidade e sem renovação automática.";
+  "Acesso vitalício pessoal por R$ 159,90 em pagamento único, sem mensalidade. Versão em testes, vendas ainda indisponíveis.";
 const invitation = `Vamos estudar juntos? Conheça o Vestly! ${offer} ${base}`;
 const subjects: any = {
   Matemática:
@@ -144,6 +152,11 @@ const names: any = {
   14: "prova",
 };
 const blank = { p: {}, rows: [], extra: [] };
+function workspace(raw: any) {
+  if (!raw?.p || !Array.isArray(raw.rows) || !Array.isArray(raw.extra ?? []))
+    throw Error("Dados de estudo incompatíveis.");
+  return { ...raw, extra: raw.extra ?? [] };
+}
 const get = (k: string) => {
     try {
       return JSON.parse(localStorage.getItem("vestly:" + k) || "null");
@@ -210,7 +223,7 @@ const fields: any = {
   next: "Revisar em",
 };
 function F({ id, v, type = "text", opts, required = false, ...props }: any) {
-  let attr = { name: id, defaultValue: v ?? "", required, ...props };
+  const attr = { name: id, ...(props.value === undefined ? { defaultValue: v ?? "" } : {}), required, ...props };
   return (
     <label>
       {fields[id] || id}
@@ -230,37 +243,57 @@ function F({ id, v, type = "text", opts, required = false, ...props }: any) {
 }
 function Root() {
   const [uid, U] = state(db ? "wait" : ""),
-    [mode, M] = state(
-      location.hash.includes("type=recovery") ? "Nova senha" : "Entrar",
-    ),
+    [mode, M] = state("Entrar"),
     [msg, S] = state(""),
     [info, I] = state(false),
     [busyAuth, Busy] = state(false);
-  const pending = React.useRef(false);
+  const pending = React.useRef(false), exiting = React.useRef(false);
   effect(() => {
     if (!db) return;
     let sub = db.auth.onAuthStateChange((event, s) => {
-      if (event === "PASSWORD_RECOVERY") M("Nova senha");
+      if (event === "INITIAL_SESSION" && authRedirect) {
+        if (!s || location.hash || authRedirect === "error") {
+          history.replaceState(history.state, "", location.pathname + location.search);
+          S("O link expirou ou é inválido. Solicite outro ou entre com sua senha.");
+        } else if (authRedirect === "recovery") M("Nova senha");
+      }
+      if (event === "PASSWORD_RECOVERY" && s) M("Nova senha");
+      if (event === "SIGNED_OUT") {
+        M("Entrar");
+        I(false);
+        S("");
+      }
       U(s?.user.id || "");
     });
     return () => sub.data.subscription.unsubscribe();
   }, []);
+  async function exit() {
+    if (!db) {
+      U("");
+      I(false);
+      return;
+    }
+    if (exiting.current) return;
+    exiting.current = true;
+    try {
+      // A slow push service must not indefinitely prevent local sign-out.
+      await Promise.race([
+        disconnect(db).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+      const current = (await db.auth.getSession()).data.session;
+      if (current && current.user.id !== uid) return;
+      const { error } = await db.auth.signOut({ scope: "local" });
+      if (error) throw error;
+    } catch {
+      alert("Não foi possível confirmar a saída com o servidor. Confira a conexão e a sessão neste aparelho.");
+    } finally {
+      exiting.current = false;
+    }
+  }
   if (uid === "wait") return <center>Conectando…</center>;
   if (uid && mode !== "Nova senha")
-    return (
-      <App
-        key={uid}
-        uid={uid}
-        exit={async () => {
-          try {
-            await disconnect(db);
-          } catch {}
-          if (db) db.auth.signOut({ scope: "local" });
-          else U("");
-          S("");
-        }}
-      />
-    );
+    return <App key={uid} uid={uid} exit={exit} />;
   async function auth(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!db || pending.current) return;
@@ -358,10 +391,10 @@ function Root() {
                 <>
                 <form key={mode} onSubmit={auth}>
                   {mode !== "Nova senha" && (
-                    <F id="email" type="email" required />
+                    <F id="email" type="email" autoComplete="username" required />
                   )}
                   {mode !== "Recuperar senha" && (
-                    <F id="password" type="password" minLength={8} required />
+                    <F id="password" type="password" autoComplete={mode === "Entrar" ? "current-password" : "new-password"} minLength={8} required />
                   )}
                   <button type="submit" disabled={busyAuth} className="primary">
                     {mode}
@@ -369,7 +402,9 @@ function Root() {
                   </button>
                 </form>
                   <p role="status" aria-live="polite">{msg}</p>
-                  {["Entrar", "Cadastrar", "Recuperar senha"]
+                  {mode === "Nova senha" ? (
+                    <button type="button" disabled={busyAuth} onClick={exit}>Cancelar e sair</button>
+                  ) : ["Entrar", "Cadastrar", "Recuperar senha"]
                     .filter((x) => x !== mode)
                     .map((x) => (
                       <button
@@ -424,7 +459,10 @@ function App({ uid, exit }: any) {
     [sync, Sync] = state(""),
     [map, MapView] = state<any>(null),
     [data, D] = state<any>(null),
-    [page, P] = state(new URLSearchParams(location.search).has("day") ? 1 : 0),
+    [page, P] = state(
+      location.hash.startsWith("#sala=") || new URLSearchParams(location.search).has("sala")
+        ? 12 : new URLSearchParams(location.search).has("day") ? 1 : 0,
+    ),
     [edit, E] = state<any>(null),
     [busy, B] = state(false),
     [error, Err] = state(""),
@@ -450,7 +488,11 @@ function App({ uid, exit }: any) {
     [dark, Dark] = state(!!get("dark")),
     [sub, Sub] = state("Matemática"),
     [notice, Note] = state(""),
-    [selected, Select] = state([0, 2, 4]);
+    [selected, Select] = state([0, 2, 4]),
+    [refreshRequested, requestRefresh] = state(false);
+  const saving = React.useRef(false);
+  const clockRequest = React.useRef(0);
+  const clockWriting = React.useRef(false);
   const today = dateKey(new Date(now)),
     open = (t: number, r: any = {}) => {
       Sub(r.sub || "Matemática");
@@ -494,6 +536,7 @@ function App({ uid, exit }: any) {
     window.addEventListener("online", recover);
     window.addEventListener("focus", recover);
     return () => {
+      clockRequest.current++;
       window.removeEventListener("online", recover);
       window.removeEventListener("focus", recover);
     };
@@ -507,7 +550,10 @@ function App({ uid, exit }: any) {
           : null;
         if (r?.error) throw r.error;
         if (!live) return;
-        let d = (db ? r.data?.payload : get(uid)) || blank;
+        // A damaged local document must not be mistaken for an empty account.
+        const d = workspace(db
+          ? (r.data ? r.data.payload : blank)
+          : JSON.parse(localStorage.getItem("vestly:" + uid) ?? "null") ?? blank);
         if (new URLSearchParams(location.search).get("day") === "later")
           Note("Use Me lembra em 30 minutos para confirmar.");
         if (new URLSearchParams(location.search).has("day"))
@@ -551,20 +597,23 @@ function App({ uid, exit }: any) {
             .eq("owner", uid)
             .single();
           if (!live) return;
-          if (result.error || !result.data?.payload?.p) throw Error();
+          if (result.error || !result.data) throw Error();
           if (result.data.version > version) {
-            D(result.data.payload);
+            D(workspace(result.data.payload));
             V(result.data.version);
+            if (refreshRequested) Err("");
             Note("Estudos atualizados de outro aparelho.");
           }
         }
         SyncFailed(false);
+        requestRefresh(false);
       } catch {
         if (live) SyncFailed(true);
       } finally {
         checking = false;
       }
     }
+    if (refreshRequested) void check();
     const interval = setInterval(check, 30000);
     window.addEventListener("focus", check);
     window.addEventListener("online", check);
@@ -576,9 +625,9 @@ function App({ uid, exit }: any) {
       window.removeEventListener("online", check);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [version, edit, busy, data]);
+  }, [version, edit, busy, data, refreshRequested]);
   async function save(d: any) {
-    if (busy) return false;
+    if (busy || saving.current) return false;
     if (
       data?.undo &&
       d.undo === data.undo &&
@@ -596,6 +645,7 @@ function App({ uid, exit }: any) {
       d = { ...d, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
     if (d.rows?.some((r: any) => r.t === 1 && r.lead) && !d.zone)
       d = { ...d, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    saving.current = true;
     B(true);
     Err("");
     try {
@@ -613,6 +663,13 @@ function App({ uid, exit }: any) {
           )
             .select("version")
             .single();
+        if (r.error?.code === "PGRST116" || r.error?.code === "23505") {
+          requestRefresh(true);
+          Err(edit
+            ? "Outro aparelho salvou antes. Copie suas alterações e feche o formulário para atualizar."
+            : "Outro aparelho salvou antes. Confira os registros atualizados e tente novamente.");
+          return false;
+        }
         if (r.error) throw r.error;
         V(r.data.version);
       } else put(uid, d);
@@ -625,6 +682,7 @@ function App({ uid, exit }: any) {
       );
       return false;
     } finally {
+      saving.current = false;
       B(false);
     }
   }
@@ -696,44 +754,49 @@ function App({ uid, exit }: any) {
     done = timer?.limit > 0 && !sec;
   async function clock(action: string, args: any = timer) {
     if (db && !args?.legacy) {
+      if (clockWriting.current) {
+        if (action !== "get") Note("Aguarde a sincronização da sessão.");
+        return;
+      }
+      const writing = action !== "get";
+      const sequence = ++clockRequest.current;
+      const pendingKey = uid + "pending";
+      clockWriting.current = writing;
       Sync("Sincronizando…");
-      if (action !== "get") put(uid + "pending", { action, args });
-      if ((await db.auth.getSession()).data.session?.user.id !== uid) return;
-      const res = await db.rpc("study", { action, args });
-      if (res.error) {
-        Sync(
-          "Sem sincronização. Verifique a conexão e a configuração do servidor.",
-        );
-        return;
+      try {
+        // A delayed read must not clear a newer pause/finish or rewind the clock.
+        const requestId = writing ? crypto.randomUUID() : null;
+        if (writing) put(pendingKey, { action, args, requestId });
+        if ((await db.auth.getSession()).data.session?.user.id !== uid ||
+            sequence !== clockRequest.current) return;
+        const res = await db.rpc("study", { action, args });
+        if (sequence !== clockRequest.current) return;
+        if (res.error) throw res.error;
+        const pending = get(pendingKey);
+        if (pending && pending.requestId !== requestId) return;
+        if (writing) put(pendingKey, null);
+        Sync(action === "start" && res.data?.id !== args.id
+          ? "Sessão existente recuperada." : "Sincronizado");
+        if (res.data?.closed || action === "finish") {
+          tick(null);
+          // Refresh the document when safe, keeping unsaved forms intact.
+          requestRefresh(true);
+          return;
+        }
+        const previous = get(uid + "timer");
+        if (!res.data && previous && !previous.server && !writing) {
+          T({ ...previous, legacy: true });
+          return;
+        }
+        tick(res.data?.from
+          ? { ...res.data, from: Date.now() - (res.data.server - res.data.from) }
+          : res.data);
+      } catch {
+        if (sequence === clockRequest.current)
+          Sync("Sem sincronização. Verifique a conexão, o espaço e a configuração do servidor.");
+      } finally {
+        if (writing) clockWriting.current = false;
       }
-      put(uid + "pending", null);
-      Sync(
-        action === "start" && res.data?.id !== args.id
-          ? "Sessão existente recuperada."
-          : "Sincronizado",
-      );
-      if (res.data?.closed || action === "finish") {
-        tick(null);
-        location.reload();
-        return;
-      }
-      if (
-        !res.data &&
-        get(uid + "timer") &&
-        !get(uid + "timer").server &&
-        action === "get"
-      ) {
-        T({ ...get(uid + "timer"), legacy: true });
-        return;
-      }
-      tick(
-        res.data?.from
-          ? {
-              ...res.data,
-              from: Date.now() - (res.data.server - res.data.from),
-            }
-          : res.data,
-      );
       return;
     }
     if (action === "start") {
@@ -818,10 +881,10 @@ function App({ uid, exit }: any) {
     });
   }
   function remove(r: any) {
-    if (confirm("Excluir este registro?"))
+    if (confirm(r.t === 2 ? "Excluir o estudo e as revisões e cartões automáticos ainda sem alterações?" : "Excluir este registro?"))
       save({
         ...data,
-        rows: rows.filter((a: any) => a.id !== r.id && a.general !== r.id),
+        rows: removeRecord(rows, r),
       });
   }
   function values(a: string, b: string, s = "Todas") {
@@ -840,7 +903,7 @@ function App({ uid, exit }: any) {
       h.filter((x: any) => x.kind === 5).length,
       essays.filter(within).length,
       tests.filter(within).length,
-      uniq(list.map((x: any) => x.topic)).length,
+      new Set(list.filter((x: any) => norm(x.topic)).map((x: any) => JSON.stringify([norm(x.sub), norm(x.topic)]))).size,
     ];
   }
   let stats = score(
@@ -1008,13 +1071,7 @@ function App({ uid, exit }: any) {
     }
   }
   async function grade(r: any, g: number) {
-    let idx =
-      g === 0
-        ? 0
-        : g === 1
-          ? Math.max(0, (r.index || 0) - 1)
-          : Math.min(intervals.length - 1, (r.index || 0) + (g === 3 ? 2 : 1));
-    let n = r.t === 5 ? interval(+r.gap || 0, g) : g === 0 ? 1 : intervals[idx];
+    const {index: idx, gap: n} = nextReview(r, g, intervals, rows);
     let log = {
       id: crypto.randomUUID(),
       t: 16,
@@ -1092,7 +1149,7 @@ function App({ uid, exit }: any) {
                 </div>
                 {f("weak")}
                 {f("spacing", "1,3,7,15,30", true)}
-                <small>Separe os dias por vírgulas. A próxima revisão depende do seu desempenho: Esqueci = amanhã; Parcial = intervalo anterior; Com esforço = próximo intervalo; Dominei = avance dois intervalos. Os flashcards têm um cálculo próprio.</small>
+                <small>Separe os dias por vírgulas. A próxima revisão depende do seu desempenho: Esqueci = amanhã; Parcial = intervalo anterior; Com esforço = próximo intervalo; Dominei = avance dois intervalos. Após duas avaliações difíceis seguidas, o avanço diminui para aquele item. Os flashcards têm um cálculo próprio.</small>
                 {f("remind", "", false, { type: "time" })}
                 <div className="line">
                   {Object.entries({
@@ -1134,12 +1191,7 @@ function App({ uid, exit }: any) {
                       placeholder: "Digite ou selecione",
                     })}
                     <datalist id="topics">
-                      {uniq([
-                        ...(subjects[sub] || "").split(","),
-                        ...rows
-                          .filter((x: any) => x.sub === sub)
-                          .map((x: any) => x.topic),
-                      ]).map((x) => (
+                      {topicsFor(sub, subjects, rows).map((x) => (
                         <option key={x}>{x}</option>
                       ))}
                     </datalist>
@@ -1793,7 +1845,7 @@ function App({ uid, exit }: any) {
             Me lembra em 30 minutos
           </button>
         </section>
-        <Planner {...{ db, data, save, subs, today }} />
+        <Planner {...{ db, data, save, subs, today, subjects }} />
         <section>
           <div className="line">
             {["Dia", "Semana", "Mês", "Lista"].map((x) => (
@@ -1929,7 +1981,7 @@ function App({ uid, exit }: any) {
         (x: any) =>
           x.date >= a &&
           x.date <= b &&
-          (filter === "Todas" || x.sub === filter),
+          (filter === "Todas" || norm(x.sub) === norm(filter)),
       ),
       step = Math.ceil(n / 32);
     let points = Array.from({ length: Math.ceil(n / step) }, (_, i) => {
@@ -1945,7 +1997,7 @@ function App({ uid, exit }: any) {
         (x: any) =>
           x.date >= shift(a, -n) &&
           x.date < a &&
-          (filter === "Todas" || x.sub === filter),
+          (filter === "Todas" || norm(x.sub) === norm(filter)),
       ),
     );
     let breakdown = uniq(s.map((x: any) => x.sub))
@@ -2193,7 +2245,7 @@ function App({ uid, exit }: any) {
               <div className="line">
                 {["Errei", "Difícil", "Bom", "Fácil"].map((x, i) => (
                   <button key={x} onClick={() => grade(chosen, i)}>
-                    {x} · {interval(chosen.gap || 0, i)}d
+                    {x} · {nextReview(chosen, i, intervals, rows).gap}d
                   </button>
                 ))}
               </div>
@@ -2247,6 +2299,9 @@ function App({ uid, exit }: any) {
           </div>
           {list(items, "Crie um flashcard ou altere os filtros.")}
         </section>
+        <AnkiTransfer {...{items, cards, subs, today}}
+          commit={(batch) => save({...data, rows: [...batch, ...rows]})}
+        />
       </>
     );
   }
@@ -2255,8 +2310,9 @@ function App({ uid, exit }: any) {
       <>
         <section>
           {totals()}
+          <button onClick={() => file(data)}><Download /> Exportar meus dados (.json)</button>
           <h2>{p.name || "Estudante"}</h2>
-          <h3>Assinatura e acesso</h3>
+          <h3>Acesso vitalício</h3>
           <Shop db={db} offer={offer} />
           <p>
             {p.goal} · {db ? "Conta online" : "Somente neste navegador"}
@@ -2281,7 +2337,7 @@ function App({ uid, exit }: any) {
           <button
             onClick={() => {
               let s = prompt("Nome da disciplina")?.trim();
-              if (s && !subs.includes(s) && !(s in subjects))
+              if (s && !subs.some(x => norm(x) === norm(s)) && !(s in subjects))
                 save({ ...data, extra: [...extra, s] });
             }}
           >
@@ -2353,12 +2409,14 @@ function App({ uid, exit }: any) {
               )
                 return;
               if (db) {
-                await db.storage
+                const removed = await db.storage
                   .from("vestly-backups")
                   .remove([uid + "/copia.json"]);
+                if (removed.error)
+                  return alert("A conta foi mantida. Não foi possível confirmar a exclusão da cópia privada.");
                 if ((await db.rpc("remove_vestly_account")).error)
                   return alert(
-                    "Falha na exclusão. Saia e entre de novo antes de excluir.",
+                    "A cópia privada foi removida, mas a exclusão da conta falhou. Entre novamente para tentar de novo.",
                   );
               }
               put(uid, null);
@@ -2403,23 +2461,18 @@ function App({ uid, exit }: any) {
           <section>
             <h3>Por conteúdo</h3>
             {subs.map((s) => {
-              let a = sessions.filter((x: any) => x.sub === s);
+              let a = sessions.filter((x: any) => norm(x.sub) === norm(s));
               return (
                 <details key={s}>
                   <summary>
                     {s} · {time(score(a).min)}
                   </summary>
-                  {uniq([
-                    ...(subjects[s] || "").split(","),
-                    ...rows
-                      .filter((x: any) => x.sub === s)
-                      .map((x: any) => x.topic),
-                  ]).map((x) => {
-                    let r = a.filter((z: any) => z.topic === x),
+                  {topicsFor(s, subjects, rows).map((x) => {
+                    let r = a.filter((z: any) => norm(z.topic) === norm(x)),
                       m = score(r),
-                      match = (z: any) => z.topic === x && z.sub === s,
+                      match = (z: any) => norm(z.topic) === norm(x) && norm(z.sub) === norm(s),
                       status = all(7).find(match),
-                      next = reviews.find(match);
+                      next = reviews.filter(match).sort((a: any,b: any) => a.date.localeCompare(b.date))[0];
                     return (
                       <div className="item" key={x}>
                         <div className="grow">
@@ -2478,7 +2531,6 @@ function App({ uid, exit }: any) {
           <h2>Estuda Junto · Estudar agora</h2>
           <p>Estude no seu ritmo com o cronômetro ou entre em uma sala para estudar com amigos.</p>
           {!db && <p>Salas e sincronização entre aparelhos precisam de uma conta online. O cronômetro local continua disponível.</p>}
-          <Rooms db={db} />
           {totals()}
           <p role="status">{sync}</p>
           <small>{timer?.topic || "SESSÃO DE ESTUDO"}</small>
@@ -2534,7 +2586,12 @@ function App({ uid, exit }: any) {
                 });
               }}
             >
-              <F id="sub" opts={subs} v={block?.sub} />
+              <F id="sub" opts={subs} v={block?.sub}
+                onChange={(event: React.ChangeEvent<HTMLSelectElement>) => {
+                  const field = event.currentTarget.form?.elements.namedItem("topic") as HTMLInputElement;
+                  if (field) field.value = "";
+                }}
+              />
               <F id="topic" v={block?.topic} />
               <label>
                 Minutos · 0 para tempo livre
@@ -2559,6 +2616,7 @@ function App({ uid, exit }: any) {
             </form>
           )}
           <button onClick={() => go(0)}>Voltar ao início</button>
+          <Rooms db={db} activity={timer?.from ?? null} />
         </section>
       );
     if (page === 13)
@@ -2602,6 +2660,8 @@ function App({ uid, exit }: any) {
           )}
         {(page === 8 || page === 15) && (
           <Practice
+            rows={rows}
+            subjects={subjects}
             subs={subs}
             questions={all(17)}
             add={(q: any) => save({ ...data, rows: [q, ...rows] })}
