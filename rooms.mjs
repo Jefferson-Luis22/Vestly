@@ -164,10 +164,12 @@ async function browserTest() {
     envFile: false,
     publicDir: false,
     logLevel: "error",
-    plugins: [{
-      name: "room-fixture",
-      load(id) {
-        if (id === entry) return `
+    plugins: [
+      {
+        name: "room-fixture",
+        load(id) {
+          if (id === entry)
+            return `
           import React from 'react';
           import {createRoot} from 'react-dom/client';
           import {Rooms} from './Rooms';
@@ -178,84 +180,103 @@ async function browserTest() {
             return req;
           }};
           createRoot(document.getElementById('root')).render(React.createElement(Rooms, {db}));`;
+        },
+        resolveId(id) {
+          if (id === entry) return id;
+        },
       },
-      resolveId(id) {
-        if (id === entry) return id;
-      }
-    }],
-    build: { write: false, rollupOptions: { input:entry } }
+    ],
+    build: { write: false, rollupOptions: { input: entry } },
   });
-  const js = output.find(x=>x.type==="chunk").code;
-  const css = output.find(x=>x.fileName.endsWith(".css")).source;
+  const js = output.find((x) => x.type === "chunk").code;
+  const css = output.find((x) => x.fileName.endsWith(".css")).source;
   const browser = await chromium.launch({
     executablePath: await chrome.executablePath(),
-    args: chrome.args.filter(x => x!=="--single-process")
+    args: chrome.args.filter((x) => x !== "--single-process"),
   });
   const origin = "http://127.0.0.1:4298/";
   const errors = [];
   let queue = Promise.resolve();
-  const device = async (user, width, link=origin) => {
-    const p = await browser.newPage({viewport:{width,height:820}});
-    p.on("pageerror",e=>errors.push(e.message));
-    p.on("console",m=>{ if(m.type()==="error") errors.push(m.text()) });
-    p.on("dialog",d=>d.accept());
-    await p.exposeFunction("localRpc",(op,args)=>{
-      queue = queue.then(async()=>{
+  const device = async (user, width, link = origin) => {
+    const p = await browser.newPage({ viewport: { width, height: 820 } });
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    p.on("dialog", (d) => d.accept());
+    await p.exposeFunction("localRpc", (op, args) => {
+      queue = queue.then(async () => {
         await as(user);
-        return rpc(op,args);
+        return rpc(op, args);
       });
       return queue;
     });
-    await p.route("**/*",route=>route.request().url()===origin ?
-      route.fulfill({contentType:"text/html",body:"<!doctype html><meta charset=utf-8><div class='app focus'><div id='root'></div></div>"}) :
-      route.abort());
+    await p.route("**/*", (route) =>
+      route.request().url() === origin
+        ? route.fulfill({
+            contentType: "text/html",
+            body: "<!doctype html><meta charset=utf-8><div class='app focus'><div id='root'></div></div>",
+          })
+        : route.abort(),
+    );
     await p.goto(link);
-    await p.addStyleTag({content:css});
-    await p.addScriptTag({content:js});
+    await p.addStyleTag({ content: css });
+    await p.addScriptTag({ content: js });
     return p;
   };
-  const button = (p,name)=>p.getByRole("button",{name,exact:true});
+  const button = (p, name) => p.getByRole("button", { name, exact: true });
   try {
     const a = await device(host, 1024);
     await button(a, "Criar sala").click();
     await a.getByLabel("Nome da sala").fill("Equipe");
     await a.getByLabel("Apelido visível").fill("Estudante A");
-    await button(a,"Confirmar criação").click();
-    await button(a,"Copiar link de convite").waitFor();
-    await a.evaluate(()=>{
-      Object.defineProperty(navigator,"clipboard",{value:{writeText:async url=>window.invite=url}});
+    await button(a, "Confirmar criação").click();
+    await button(a, "Copiar link de convite").waitFor();
+    await a.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (url) => (window.invite = url) },
+      });
     });
-    await button(a,"Copiar link de convite").click();
-    const url = await a.evaluate(()=>window.invite);
-    assert.ok(url.startsWith(origin+"#sala="));
+    await button(a, "Copiar link de convite").click();
+    const url = await a.evaluate(() => window.invite);
+    assert.ok(url.startsWith(origin + "#sala="));
     const b = await device(other, 320, url);
     await b.getByLabel("Apelido visível").fill("Estudante B");
-    assert.equal(b.url(),origin);
-    await button(b,"Conferir convite").click();
+    assert.equal(b.url(), origin);
+    await button(b, "Conferir convite").click();
     await b.getByText("Participantes · 2").waitFor();
-    assert.equal(await button(b,"Copiar link de convite").count(),0);
+    assert.equal(await button(b, "Copiar link de convite").count(), 0);
     // Campos controlados pelo servidor. Só avance após reler a preferência salva.
-    for (const label of ["Mostrar presença e cronômetro", "Mostrar disciplina", "Participar do ranking"]) {
+    for (const label of [
+      "Mostrar presença e cronômetro",
+      "Mostrar disciplina",
+      "Participar do ranking",
+    ]) {
       const option = b.getByLabel(label);
       assert.equal(await option.isChecked(), false);
       await option.click();
       await option.and(b.locator("input:checked:enabled")).waitFor();
     }
-    await b.getByText("1º · Estudante B",{exact:false}).waitFor();
-    await a.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await b.getByText("1º · Estudante B", { exact: false }).waitFor();
+    await a.evaluate(() => window.dispatchEvent(new Event("focus")));
     await a.getByText("Participantes · 2").waitFor();
     await a.getByText("Disponível").waitFor();
-    await b.evaluate(()=>window.dispatchEvent(new Event("offline")));
+    await b.evaluate(() => window.dispatchEvent(new Event("offline")));
     await b.getByText(/Salas indisponíveis/).waitFor();
-    await b.evaluate(()=>window.dispatchEvent(new Event("online")));
+    await b.evaluate(() => window.dispatchEvent(new Event("online")));
     await b.getByText("Participantes · 2").waitFor();
-    assert.equal(await b.evaluate(()=>document.documentElement.scrollWidth),320);
-    await button(a,"Remover").click();
+    assert.equal(
+      await b.evaluate(() => document.documentElement.scrollWidth),
+      320,
+    );
+    await button(a, "Remover").click();
     await a.getByText("Participantes · 1").waitFor();
-    await b.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await b.evaluate(() => window.dispatchEvent(new Event("focus")));
     await b.getByText("Você não participa mais desta sala.").waitFor();
-    assert.deepEqual(errors,[]);
-    console.log("Salas em dois contextos Chromium, 320 e 1024 px, reconexão e remoção OK");
+    assert.deepEqual(errors, []);
+    console.log(
+      "Salas em dois contextos Chromium, 320 e 1024 px, reconexão e remoção OK",
+    );
   } finally {
     await browser.close();
   }

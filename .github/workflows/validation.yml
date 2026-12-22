@@ -23,6 +23,9 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           export APP_URL=http://127.0.0.1:4197
+          curl -fsS --retry 5 --retry-connrefused "$APP_URL/" -o /dev/null
+          node hoje.browser.mjs
+          node academic.mjs
           node mapa.mjs
           node verify.mjs "$APP_URL"
           node offline.mjs "$APP_URL"
@@ -35,6 +38,7 @@ jobs:
           python3 -m http.server 4179 -d dist --bind 127.0.0.1 &
           server=$!
           trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4179/ -o /dev/null
           node contas.mjs
           mv dist "$RUNNER_TEMP/mock"
   banco:
@@ -45,6 +49,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: node security.mjs
+      - run: node rooms.mjs --browser
+      - run: node checkout.mjs
       - run: node database.mjs
       - run: LEGACY=1 node database.mjs
       - uses: supabase/setup-cli@v1
@@ -52,6 +59,7 @@ jobs:
           version: 2.122.1
       - run: supabase start
       - run: supabase db push --local --dry-run
+      - run: node local-auth.mjs
       - run: psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -X -v ON_ERROR_STOP=1 -f supabase/ops/check.sql
       - run: bash supabase/ops/test-local.sh
   funcoes:
