@@ -23,11 +23,15 @@ begin
  or not (has_table_privilege('authenticated','public.vestly','select') and has_table_privilege('authenticated','public.vestly','update') and has_table_privilege('authenticated','public.vestly','insert'))
  or (select count(*) from pg_policies where schemaname='public' and tablename='vestly')<>1
  or not exists(select from pg_policies where schemaname='public' and tablename='vestly' and policyname='private_workspace' and cmd='ALL' and roles='{authenticated}' and qual=with_check and regexp_replace(lower(qual),'[()[:space:]]','','g')='selectauth.uidasuid=owner')
- or not exists(select from pg_proc where oid='public.remove_vestly_account()'::regprocedure and prosecdef and proconfig is not null and prosrc=$body$
+ or not exists(select from pg_proc where oid='public.remove_vestly_account()'::regprocedure and prosecdef and proconfig is not null and prosrc in ($body$
 begin
 if auth.uid() is null or coalesce((auth.jwt()->>'iat')::bigint,0)<extract(epoch from now())-300 then raise exception 'Entre novamente'; end if;
 delete from auth.users where id=auth.uid();
-end;$body$)
+end;$body$,$body$
+begin
+perform public.check_vestly_removal();
+delete from auth.users where id=auth.uid();
+end;$body$))
  or has_function_privilege('anon','public.remove_vestly_account()','execute')
  or not has_function_privilege('authenticated','public.remove_vestly_account()','execute')
  or not exists(select from storage.buckets where id='vestly-backups' and not public and file_size_limit=5242880 and allowed_mime_types=array['application/json'])
