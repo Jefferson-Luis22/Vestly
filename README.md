@@ -32,3 +32,7 @@ kill "$server"
 ```
 
 O teste usa três sessões independentes do Chromium. A primeira registra 16 acertos em 20 questões. A segunda sessão da mesma pessoa deve mostrar 80% ao recuperar o foco. A outra conta deve continuar sem o registro. O teste com o serviço real, incluindo entrega de e-mail e armazenamento privado, continua necessário após publicar.
+
+## Vestly Hoje em revisão
+
+A central em Início usa registros reais para selecionar revisões e resumir o progresso do dia. Consulte [critérios, privacidade e piloto](docs/VESTLY-HOJE.md), [instalação com Node.js 24](docs/AMBIENTE.md) e [estado de validação](ROADMAP.md). As vendas continuam desativadas.
