@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "node --test test.mjs anki.test.mjs && node isolation.mjs",
+    "test": "node --test test.mjs anki.test.mjs today.test.mjs && node isolation.mjs",
     "build": "vite build && node finish.mjs",
     "dev": "vite",
-    "check": "tsc --noEmit --skipLibCheck --jsx react --module esnext --moduleResolution bundler --target es2022 src.tsx"
+    "check": "tsc --noEmit --allowImportingTsExtensions --skipLibCheck --jsx react --module esnext --moduleResolution bundler --target es2022 src.tsx"
   },
   "keywords": [],
   "author": "",

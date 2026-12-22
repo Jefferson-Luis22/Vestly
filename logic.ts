@@ -582,6 +582,7 @@ export function undoPlan(data: any) {
     ...data,
     rows: [...restored, ...keep],
     routine: undo.previous,
+    restDay: undo.restDay,
     undo: null,
     planVersion: crypto.randomUUID(),
   };

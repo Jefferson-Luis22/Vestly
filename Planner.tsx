@@ -379,12 +379,13 @@ export function Planner({ db, data, save, today, subs, subjects = {} }: any) {
                 await save({
                   ...data,
                   routine: preview.config,
+                  restDay: preview.mode === "Descanso" ? today : preview.mode === "Leve" ? undefined : data.restDay,
                   planVersion,
                   rows: [
                     ...preview.added.map((x: any) => ({ ...x, planVersion })),
                     ...updated,
                   ],
-                  undo: { rows: preview.moves, previous: r },
+                  undo: { rows: preview.moves, previous: r, restDay: data.restDay },
                 })
               ) {
                 show(null);

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Today } from "./Today";
 import { Shop } from "./Shop";
 import { Alerts, disconnect } from "./Alerts";
 import { Rooms } from "./Rooms";
@@ -570,12 +571,21 @@ function App({ uid, exit }: any) {
       }
     }
     load();
-    let i = setInterval(() => N(Date.now()), 1000);
+    const refreshDate = () => N(Date.now());
+    window.addEventListener("focus",refreshDate);
+    let i = setInterval(() => { const stamp = Date.now(); N(old => Math.floor(old / 60000) === Math.floor(stamp / 60000) ? old : stamp); }, 1000);
     return () => {
       live = false;
       clearInterval(i);
+      window.removeEventListener("focus",refreshDate);
     };
   }, []);
+  effect(() => {
+    if (!timer?.from) return;
+    N(Date.now());
+    const timerTick = setInterval(() => N(Date.now()), 1000);
+    return () => clearInterval(timerTick);
+  }, [timer?.from]);
   effect(() => {
     const client = db;
     if (!client || !data || busy || edit) return;
@@ -863,6 +873,7 @@ function App({ uid, exit }: any) {
     );
   }
   function tick(o: any) {
+    N(Date.now());
     put(uid + "timer", o);
     T(o);
   }
@@ -912,18 +923,14 @@ function App({ uid, exit }: any) {
       sessions.filter((r: any) => r.date >= week && r.date <= today),
     ),
     goal = 60 * (+p.weekly || 0);
-  let exams = all(14)
-      .concat(p.day ? [{ date: p.day, title: p.exam || "Prova" }] : [])
-      .filter((x: any) => x.date >= today)
-      .sort((a: any, b: any) => a.date.localeCompare(b.date)),
-    exam = exams[0];
-  let focus = activities.find((a: any) => !a.done);
+  const exams = all(14).concat(p.day ? [{ date:p.day, title:p.exam || "Prova" }] : []);
   let intervals = (p.spacing || "1,3,7,15,30").split(",").map(Number);
   async function submit(e: any) {
     e.preventDefault();
     let form = e.target,
       f: any = Object.fromEntries(new FormData(form)),
       { t } = edit;
+    if (t === 11 && f.kind === "Aproveitamento (%)" && +f.amount > 100) return alert("Escolha uma meta de até 100%.");
     if (t === 11 && f.until < f.date)
       return alert("Confira o período da meta.");
     if (t === 4) {
@@ -1011,7 +1018,7 @@ function App({ uid, exit }: any) {
     if (t === 9 && f.weights) {
       let w = f.weights
         .split(";")
-        .map((x: string) => x.trim().split("/").map(Number));
+        .map((x: string) => x.trim().split("/").map(v => v.trim() ? Number(v.replace(",", ".")) : NaN));
       if (
         w.some(
           (a: number[]) =>
@@ -1119,9 +1126,9 @@ function App({ uid, exit }: any) {
       sel = (id: string, opts: any[]) => f(id, opts[0], true, { opts });
     return (
       <div className="veil">
-        <section className="popup" role="dialog" aria-modal="true">
+        <section className="popup" role="dialog" aria-modal="true" aria-labelledby="editor-title">
           <header>
-            <h2>
+            <h2 id="editor-title">
               {t === 4
                 ? "Seu plano de estudos"
                 : (r.id ? "Editar " : "Registrar ") + names[t]}
@@ -1137,6 +1144,7 @@ function App({ uid, exit }: any) {
             </button>
           </header>
           <form onSubmit={submit}>
+            {t === 4 && !p.ready && <p>Comece com seu nome e uma prioridade. O restante é opcional e pode ser ajustado no Perfil.</p>}
             {t === 4 ? (
               <>
                 {f("name", "", false, {
@@ -1708,34 +1716,17 @@ function App({ uid, exit }: any) {
   function home() {
     return (
       <>
-        {domain(true)}
-        <div className="hero">
-          <Mountain />
-          <div>
-            <small>
-              {exam
-                ? exam.title +
-                  " · " +
-                  Math.round(
-                    (Date.parse(exam.date) - Date.parse(today)) / 86400000,
-                  ) +
-                  " dias"
-                : "SUA JORNADA"}
-            </small>
-            <h2>{p.goal || "Seu ritmo até a aprovação"}</h2>
-            <p>
-              {goal
-                ? time(stats.min) + " de " + time(goal) + " nesta semana"
-                : "Meta semanal em aberto"}
-            </p>
-            {goal > 0 && <progress max={goal} value={stats.min} />}
-            <button onClick={() => open(2)}>
-              <Plus /> Registrar estudo
-            </button>
-          </div>
-        </div>
+        <Today key={today} {...{data,now,save,busy,go,open,db,activities,timer,uid}}
+          map={domain(true)}
+          agenda={(day: string | null) => {
+            if (!day) return list(activities);
+            Y(day);
+            W("Dia");
+            go(1);
+          }}
+        />
         <header>
-          <h2>Esta semana</h2>
+          <div><h2>Esta semana</h2>{goal > 0 && <p>{time(stats.min)} de {time(goal)} planejados</p>}</div>
           <button onClick={() => go(3)}>
             Ver evolução <ArrowRight />
           </button>
@@ -1755,54 +1746,6 @@ function App({ uid, exit }: any) {
           ],
           [15, 9, 3, 5],
         )}
-        <div className="two">
-          <section>
-            <header>
-              <h3>Agenda de hoje</h3>
-              <button
-                onClick={() => {
-                  Y(today);
-                  go(1);
-                }}
-              >
-                Não consegui, replaneja pra mim
-              </button>
-              <button aria-label="Criar atividade" onClick={() => open(1)}>
-                <Plus />
-              </button>
-            </header>
-            {list(
-              activities,
-              "Dia livre. Use o + para planejar uma atividade.",
-            )}
-          </section>
-          <section>
-            <h3>Próximo passo</h3>
-            <p>
-              {pending.length
-                ? "Revise " + pending[0].topic
-                : due.length
-                  ? "Comece pelos cartões de hoje."
-                  : focus
-                    ? "Estude " + focus.topic
-                    : p.weak
-                      ? "Reserve um tempo para " + p.weak + "."
-                      : "Escolha um conteúdo para estudar."}
-            </p>
-            {[6, 5, 12].map((i, j) => {
-              let Icon = icons[i];
-              return (
-                <button key={i} className="wide" onClick={() => go(i)}>
-                  <Icon />
-                  {pages[i]}
-                  <span className="grow" />
-                  {[pending.length, due.length, timer ? "Em curso" : ""][j]}
-                  <ChevronRight />
-                </button>
-              );
-            })}
-          </section>
-        </div>
         {chart(
           Array.from({ length: 7 }, (_, i) => {
             let d = shift(today, i - 6);
@@ -2215,7 +2158,7 @@ function App({ uid, exit }: any) {
               <small>
                 {chosen.sub} · {chosen.topic}
               </small>
-              <button onClick={() => C("")}>
+              <button aria-label="Fechar cartão" onClick={() => C("")}>
                 <X />
               </button>
             </header>
@@ -2284,11 +2227,11 @@ function App({ uid, exit }: any) {
         <section>
           <div className="two">
             <input
-              placeholder="Buscar cartões"
+              aria-label="Buscar cartões" placeholder="Buscar cartões"
               value={search}
               onChange={(e) => Q(e.target.value)}
             />
-            <select value={deck} onChange={(e) => K(e.target.value)}>
+            <select aria-label="Baralho" value={deck} onChange={(e) => K(e.target.value)}>
               {uniq([
                 "Todos",
                 "Favoritos",
@@ -2314,7 +2257,7 @@ function App({ uid, exit }: any) {
           {totals()}
           <button onClick={() => file(data)}><Download /> Exportar meus dados (.json)</button>
           <h2>{p.name || "Estudante"}</h2>
-          <h3>Acesso vitalício</h3>
+          {db && <h3>Acesso vitalício</h3>}
           <Shop db={db} offer={offer} />
           <p>
             {p.goal} · {db ? "Conta online" : "Somente neste navegador"}
@@ -2421,6 +2364,7 @@ function App({ uid, exit }: any) {
                     "A cópia privada foi removida, mas a exclusão da conta falhou. Entre novamente para tentar de novo.",
                   );
               }
+              localStorage.removeItem("vestly:pilot:" + uid);
               put(uid, null);
               tick(null);
               exit();
@@ -2797,7 +2741,7 @@ function App({ uid, exit }: any) {
       {edit && modal()}
       {(notice || error) && (
         <button
-          className="toast"
+          className="toast" aria-live="polite"
           onClick={() => {
             Note("");
             Err("");
