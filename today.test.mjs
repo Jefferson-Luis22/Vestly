@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { daily, finishTask } from "./dailyReview.ts";
-import { shift, dateKey, undoPlan } from "./logic.ts";
+import { shift, dateKey, undoPlan, gradedCard, nextReview } from "./logic.ts";
 
 const day = "2026-05-10",
   now = new Date(day + "T09:00"),
@@ -106,6 +106,8 @@ test("Hoje • questão errada, revisão e cartão relacionados formam uma únic
   assert.equal(run(wrong).stats.total, 2);
   assert.equal(run(wrong).stats.correct, 0);
   assert.equal(run(wrong).logs.length, 1);
+  assert.equal(run(wrong).logs.filter(gradedCard).length, 1);
+  assert.equal(run(wrong).preview.length, 1);
   assert.equal(run(wrong).complete, 1);
   assert.equal(run(wrong).finished, 1);
   assert.equal(run(wrong).total, 1);
@@ -179,4 +181,21 @@ test("Hoje • histórico extenso, virada da data local e fusos", () => {
     if (prev) process.env.TZ = prev;
     else delete process.env.TZ;
   }
+});
+
+test("Hoje • uma avaliação por par alimenta o histórico do cartão e uma prévia por bloco", () => {
+  const rows = [
+    { ...card("c", tomorrow), source: "q" },
+    { ...card("r", tomorrow), t: 6, source: "q" },
+    { ...block, date: tomorrow, reviewId: "r" },
+    { t: 16, kind: 6, ref: "r", cardRef: "c", grade: 0 },
+    { t: 16, kind: 5, ref: "c", grade: 1 },
+  ];
+  assert.deepEqual(run(data(...rows)).preview, [rows[2]]);
+  assert.deepEqual(rows.slice(3).map(gradedCard), ["c", "c"]);
+  assert.equal(nextReview({ ...rows[0], gap: 4 }, 2, [1, 3], rows).gap, 5);
+  assert.equal(
+    nextReview({ ...card("other"), gap: 4 }, 2, [1, 3], rows).gap,
+    8,
+  );
 });

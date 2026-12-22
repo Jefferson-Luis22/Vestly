@@ -72,7 +72,7 @@ import {
   dateKey,
   shift,
   score,
-  nextReview, removeRecord, topicsFor,
+  gradedCard, nextReview, removeRecord, topicsFor,
 } from "./logic";
 const url = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -913,7 +913,7 @@ function App({ uid, exit }: any) {
       m.total,
       m.rate,
       h.filter((x: any) => x.kind === 6).length,
-      h.filter((x: any) => x.kind === 5).length,
+      h.filter((x: any) => gradedCard(x)).length,
       essays.filter(within).length,
       tests.filter(within).length,
       new Set(list.filter((x: any) => norm(x.topic)).map((x: any) => JSON.stringify([norm(x.sub), norm(x.topic)]))).size,
@@ -2142,7 +2142,7 @@ function App({ uid, exit }: any) {
             .toLowerCase()
             .includes(search.toLowerCase()),
       ),
-      logs = hist.filter((x: any) => x.kind === 5);
+      logs = hist.filter((x: any) => gradedCard(x));
     return (
       <>
         {all(5)

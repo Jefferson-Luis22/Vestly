@@ -121,6 +121,7 @@ try {
   assert.ok(saved.rows.find((x) => x.id === "block").done);
   assert.equal(saved.rows.find((x) => x.id === "future").date, shift(day, 1));
   await p.getByText("2 de 2 · 100%", { exact: true }).waitFor();
+  await p.getByText("Revisões · 1 · Cartões · 2", { exact: true }).waitFor();
   await click("Perfil");
   await click("Sair");
   await click("Abrir Vestly");

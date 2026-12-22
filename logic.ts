@@ -45,6 +45,10 @@ export function interval(previous: number, grade: number) {
           Math.round(previous * (grade === 2 ? 2 : 3)),
         );
 }
+// Uma avaliação pode ter atualizado também o cartão vinculado à revisão.
+export const gradedCard = (log: any) =>
+  log.kind === 5 ? log.ref : log.cardRef;
+
 // Os registros de avaliação ficam do mais recente para o mais antigo.
 // Duas avaliações difíceis seguidas reduzem o próximo avanço só desse item.
 export function nextReview(
@@ -54,7 +58,11 @@ export function nextReview(
   rows: any[],
 ) {
   const last = rows
-    .filter((x) => x.t === 16 && x.kind === r.t && x.ref === r.id)
+    .filter(
+      (x) =>
+        x.t === 16 &&
+        (r.t === 5 ? gradedCard(x) === r.id : x.kind === r.t && x.ref === r.id),
+    )
     .slice(0, 2);
   const struggling = last.length === 2 && last.every((x) => x.grade < 2);
   const steps = grade === 1 ? -1 : (grade === 3 ? 2 : 1) - Number(struggling);
@@ -293,7 +301,7 @@ function unlinkErrors(rows: any[], r: any, retained: Set<string>) {
       x.deck !== "Praticar" ||
       x.front !== original?.front ||
       x.back !== original?.back ||
-      rows.some((a) => a.t === 16 && a.ref === x.id);
+      rows.some((a) => a.t === 16 && (a.ref === x.id || a.cardRef === x.id));
     // Preserva anotações e progresso pessoal como material independente.
     if (edited) {
       const { attempt, source, ...personal } = x;

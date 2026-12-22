@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { Mountain } from "./art";
 import { daily, finishTask, type Task } from "./dailyReview";
-import { dateKey, norm, shift } from "./logic";
+import { dateKey, gradedCard, norm, shift } from "./logic";
 import { Pilot } from "./Pilot";
 import "./today.css";
 
@@ -230,6 +230,9 @@ export function Today({
   const [active, start] = useState(false),
     [message, tell] = useState("");
   const top = queue[0];
+  useEffect(() => {
+    if (!top) start(false);
+  }, [top]);
   const opened = useRef(performance.now());
   const [started, record] = useState<number>();
   const first =
@@ -439,7 +442,7 @@ export function Today({
           </p>
           <p>
             Revisões · {logs.filter((x) => x.kind === 6).length} · Cartões ·{" "}
-            {logs.filter((x) => x.kind === 5).length}
+            {logs.filter(gradedCard).length}
           </p>
           <p>
             Cronograma · {finished} de {activities.length}

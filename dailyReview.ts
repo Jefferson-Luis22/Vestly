@@ -205,6 +205,23 @@ export function daily(data: any, now: Date) {
       if (!item.block) budget -= item.minutes;
       queue.push(item);
     }
+  // A prévia reúne o par cartão/revisão e seu horário em uma prioridade.
+  const upcoming = new Map<string, Row>();
+  const byId = new Map<string, string>();
+  for (const x of rows) {
+    if (x.archived || x.date !== tomorrow) continue;
+    if (x.t === 6 || (x.t === 5 && x.front && x.back)) {
+      byId.set(x.id, identity(x));
+      upcoming.set(identity(x), x);
+    }
+  }
+  const preview = new Map<string, Row>();
+  for (const x of plan) {
+    if (x.date !== tomorrow || x.done) continue;
+    const key = byId.get(x.reviewId) || "block:" + x.id;
+    preview.set(key, x);
+    upcoming.delete(key);
+  }
   const finished = todayPlan.filter((x) => x.done).length;
   const extraDone = done.filter((x) => !x.blockId).length;
   const total =
@@ -223,14 +240,7 @@ export function daily(data: any, now: Date) {
     exams,
     waiting: candidates.length - queue.length,
     pending,
-    preview: rows
-      .filter(
-        (x) =>
-          !x.archived &&
-          x.date === tomorrow &&
-          ((x.t === 1 && !x.done) || x.t === 6 || (x.t === 5 && x.back)),
-      )
-      .slice(0, 3),
+    preview: [...preview.values(), ...upcoming.values()].slice(0, 3),
   };
 }
 
@@ -289,6 +299,7 @@ export function finishTask(
     date: today,
     ref: first.id,
     kind: first.t,
+    cardRef: first.t === 6 ? targets.find((x) => x.t === 5)?.id : undefined,
     grade: rating,
     sub: first.sub,
     topic: first.topic,
