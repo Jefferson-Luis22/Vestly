@@ -9,7 +9,7 @@ Comparar `codex/vestly-preparacao-comercial` com `codex/vestly-mapa-e-integracoe
 - O [Vestly Hoje](VESTLY-HOJE.md) sugere a próxima ação, explica a escolha, permite ajustar ou adiar e registra uma avaliação por atividade. A fila e o resumo usam o documento acadêmico atual. Os indicadores do piloto são opcionais, locais e separados por conta.
 - O cronograma preserva os vínculos durante o replanejamento. A avaliação anterior influencia o intervalo individual. Há importação com prévia e exportação de notas básicas do Anki em texto. Pacotes APKG e mídia não estão cobertos.
 - A conta online usa controle de versão. O banco restringe documentos e cópias ao titular. Convites de sala passam a ter uso único e validade de até 24 horas. **A migração invalida convites antigos.**
-- O fluxo financeiro de teste mantém o pagamento único de R$ 159,90 para acesso vitalício. A confirmação no servidor exige evento assinado e consulta de pagamento. A autorização por pedido ainda precisa ser aplicada aos recursos que forem definidos como pagos.
+- O fluxo financeiro de teste mantém o pagamento único de R$ 159,90 para acesso vitalício. A confirmação no servidor exige evento assinado e consulta de pagamento. A migração 01400 protege a gravação, o cronômetro e as salas em modo comercial. A exigência continua desligada.
 
 ## Evidências da rodada local
 
@@ -28,7 +28,7 @@ Usamos dados sintéticos. Os comandos de instalação e reprodução estão no [
 | `security.mjs`, `database.mjs` | Permissões, fila de notificações, isolamento e reversão aprovados em PGlite. Migrações aplicadas em bases sintéticas nova e legada |
 | `rooms.mjs --browser` | Três identidades no SQL e dois contextos Chromium. Convites, revogação, pausa, privacidade, ranking, reconexão, remoção e reversão aprovados |
 | `checkout.mjs` | Assinatura, reenvio, preço, cupom, isolamento, autorização, contestação, estorno, conferência periódica, fila de divergências e reversão aprovados com eventos simulados |
-| Pilha Supabase local | Onze migrações validadas localmente. As duas últimas foram aplicadas por SQL apenas na pilha local. Disputa por cupom e ciclo dos agendamentos testados localmente |
+| Pilha Supabase local | Doze migrações aplicadas do zero em uma segunda instância local do Supabase com banco, Auth e Storage independentes. Disputa por cupom e ciclo dos agendamentos testados localmente |
 | Funções e automação | Tipos das funções com Deno 2.5.6, sintaxe de `preview.sh` e validação de `validation.yml` com actionlint 1.7.9 aprovados |
 
 Durante a regressão, o teste de navegação usava nomes antigos e a primeira medição a 320 px ocorreu antes do redimensionamento do gráfico. Os testes agora aguardam os elementos e o ajuste do gráfico, mantendo a verificação de largura. A confirmação de cadastro também deixava o fragmento vazio no endereço. O retorno foi corrigido e testado. O resumo passou a contar o cartão associado à revisão sem duplicar a missão, e a prévia reúne o par e o horário.

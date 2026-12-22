@@ -29,3 +29,17 @@ Em Perfil, você pode exportar registros ou solicitar exclusão. Antes de ativar
 | Reembolso confirmado no servidor | Reembolso do pedido [referência] | O reembolso foi confirmado. O prazo de crédito depende do meio de pagamento. Para dúvidas, fale com [suporte]. |
 
 Não enviar estas minutas automaticamente. Autenticação deve usar os modelos oficiais do Auth, com links restritos ao domínio aprovado. E-mails financeiros exigem conciliação, fila idempotente e política de retentativas. Não inserir links de sessão ou conteúdo de estudo em mensagens de pedido. Testar entrega somente em caixa de homologação e sem contratar serviços.
+
+## Revisão do acesso e do cancelamento • minuta para decisão
+
+Proposta de escopo para o plano vitalício de R$ 159,90 em pagamento único. Após a confirmação do pagamento pelo servidor, a conta poderá gravar estudos online, usar o cronômetro sincronizado e participar de salas. O sistema não define vencimento periódico para o pagamento aprovado. Em caso de contestação, o acesso a essas operações ficará suspenso durante a análise. Se a aprovação for restabelecida, o acesso voltará. O reembolso confirmado ou a reversão da cobrança encerrará esse acesso. A leitura e a exportação dos registros existentes continuarão disponíveis enquanto a conta existir.
+
+Nas contratações pela internet, a proposta prevê canal eletrônico para exercer o direito de arrependimento no prazo legal de sete dias, conforme o artigo 49 do Código de Defesa do Consumidor, sem prejuízo de outros direitos aplicáveis. O atendimento deverá confirmar o recebimento, encaminhar a devolução integral quando devida e informar o andamento. Não solicitar dados completos do cartão. O fluxo operacional ainda precisa ser validado.
+
+### Registro de aprovação pendente
+
+- Identificar fornecedor, endereço comercial, canais de atendimento e privacidade e responsável pelas solicitações.
+- Confirmar duração contratual do acesso vitalício, continuidade ou encerramento do serviço, regras das contas anteriores e condições de cancelamento.
+- Definir prazos de retenção e descarte, obrigações fiscais, procedimento de exclusão com pedidos e proteção de menores.
+- Conferir o inventário dos fornecedores, bases legais e transferências de dados.
+- Registrar responsável pela aprovação, versão dos textos, data e vigência somente após revisão do conteúdo final. O piloto de dois adultos não constitui aceite dos termos comerciais.

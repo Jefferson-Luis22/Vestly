@@ -50,3 +50,11 @@ order by started;
 - `unavailable` indica falha de consulta. `interrupted` indica reserva sem conclusão após cinco minutos, inclusive se o pedido mudou durante a consulta. Verifique o worker e aguarde a próxima rodada.
 
 Uma conferência posterior com correspondência retira a pendência da fila. Para reverter, desligue a opção, aguarde as execuções terminarem e ensaie `supabase/rollback/20261201001300_reconciliation.sql` na base descartável. Os resultados privados são preservados. O teste local usa respostas simuladas e não comprova a compatibilidade do provedor externo.
+
+## Controle de uso online • migração 01400
+
+A tabela privada access_mode começa com a exigência de pagamento desligada. A verificação can_use_study_tools consulta has_lifetime_access para o titular autenticado quando o modo está ativo. A conferência usa pedido e tentativa aprovada com o mesmo horário. Não há prazo de expiração do acesso aprovado. Os controles ficam no servidor, inclusive nas gravações diretas do documento. O cliente mostra o pedido no primeiro acesso sem autorização e mantém o rascunho se a permissão mudar durante uma edição.
+
+O modo protegido exige autorização para inserir ou atualizar estudos, iniciar e retomar o cronômetro e usar salas. Continuam disponíveis leitura, exportação, gestão de conta, consulta de pedidos, pausa e descarte de sessão e administração básica da participação nas salas. O modo local, cópias privadas e notificações não integram a restrição. Definir a transição das contas anteriores antes de ativar a exigência global. Sem essa decisão, contas sem compra perderiam a gravação online.
+
+O teste supabase/ops/test-access.sql ativa a exigência apenas em uma transação descartável e reverte ao final. Usar em banco isolado. A reversão 01400 deve preceder a das salas e exige que o modo esteja desligado. Executar o arquivo em transação única com parada no primeiro erro. Não executar em produção sem homologação, backups e autorização.
