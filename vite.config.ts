@@ -28,7 +28,21 @@ export default defineConfig(({ mode }) => {
   return {
     base: "./",
     publicDir: "supabase/public",
-    plugins: [tailwindcss()],
+    plugins: [
+      {
+        name: "katex-woff2",
+        enforce: "pre",
+        transform(css, id) {
+          if (!id.endsWith("/katex/dist/katex.min.css")) return;
+          // Evitar embutir três formatos da mesma fonte na versão offline.
+          return css.replace(
+            /,url\(fonts\/KaTeX_[^)]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g,
+            "",
+          );
+        },
+      },
+      tailwindcss(),
+    ],
     envPrefix: preview ? [] : "VITE_",
     define: { "import.meta.env.VESTLY_PREVIEW": JSON.stringify(preview) },
     build: { assetsInlineLimit: 500000, cssCodeSplit: false },
