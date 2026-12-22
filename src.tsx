@@ -570,7 +570,14 @@ function App({ uid, exit }: any) {
           history.replaceState(null, "", location.pathname);
         D(d);
         V(r?.data?.version || 0);
-        if (!d.p.ready) open(4);
+        if (!d.p.ready) {
+          const access = db ? await db.rpc("can_use_study_tools") : null;
+          if (!live) return;
+          if (access?.data === false) {
+            P(4);
+            Note("Consulte seu pedido antes de configurar os estudos.");
+          } else open(4);
+        }
       } catch {
         Err(
           "Não foi possível carregar os dados. Verifique a conexão e a configuração do banco.",
@@ -682,6 +689,10 @@ function App({ uid, exit }: any) {
           )
             .select("version")
             .single();
+        if (r.error?.code === "PT403") {
+          Err("Acesso vitalício necessário para salvar. Copie suas alterações e consulte o pedido em Perfil.");
+          return false;
+        }
         if (r.error?.code === "PGRST116" || r.error?.code === "23505") {
           requestRefresh(true);
           Err(edit
@@ -790,6 +801,11 @@ function App({ uid, exit }: any) {
             sequence !== clockRequest.current) return;
         const res = await db.rpc("study", { action, args });
         if (sequence !== clockRequest.current) return;
+        if (res.error?.code === "PT403") {
+          if (writing && get(pendingKey)?.requestId === requestId) put(pendingKey, null);
+          Sync("Acesso vitalício necessário. Consulte o pedido em Perfil.");
+          return;
+        }
         if (res.error) throw res.error;
         const pending = get(pendingKey);
         if (pending && pending.requestId !== requestId) return;

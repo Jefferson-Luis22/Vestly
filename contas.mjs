@@ -22,6 +22,7 @@ async function page() {
   });
   return p;
 }
+let restricted = false;
 async function accountPage() {
   const p = await page();
   await p.route("https://vestly-test.supabase.co/**", async (route) => {
@@ -70,6 +71,8 @@ async function accountPage() {
         user_metadata: {},
       });
     }
+    if (u.pathname === "/rest/v1/rpc/can_use_study_tools")
+      return reply(!restricted);
     if (u.pathname === "/rest/v1/rpc/study") return reply(null);
     if (u.pathname === "/rest/v1/rpc/shop") return reply({});
     if (u.pathname === "/rest/v1/rpc/rooms") {
@@ -94,6 +97,11 @@ async function accountPage() {
     if (method === "GET")
       return reply(
         req.headers().accept?.includes("object") ? row : row ? [row] : [],
+      );
+    if (restricted)
+      return reply(
+        { code: "PT403", message: "Acesso vitalício necessário" },
+        403,
       );
     const d = req.postDataJSON();
     if (method === "POST" && !row && d.owner === id)
@@ -275,6 +283,14 @@ try {
   console.log(
     "OK • link expirado, cadastro, pedido de recuperação e login inválido",
   );
+  restricted = true;
+  const limited = await login("Ana");
+  await limited
+    .getByText("Acesso vitalício · consultar pedido", { exact: true })
+    .waitFor();
+  await limited.close();
+  assert.equal(rows.has("Ana"), false);
+  restricted = false;
   const a = await create("Ana"),
     b = await create("Beto"),
     a2 = await login("Ana");
@@ -287,6 +303,18 @@ try {
     hit: "16",
   }))
     await a.fill("[name=" + name + "]", v);
+  restricted = true;
+  await click(a, "Salvar");
+  await a
+    .getByText(/Acesso vitalício necessário para salvar/)
+    .first()
+    .waitFor();
+  assert.equal(await a.inputValue("[name=topic]"), "Funções");
+  assert.equal(rows.get("Ana").version, 1);
+  restricted = false;
+  console.log(
+    "OK • pedido antes do cadastro acadêmico e rascunho preservado na recusa",
+  );
   await click(a, "Salvar");
   await a.getByText("80%").first().waitFor();
   await a2.locator("footer").waitFor();

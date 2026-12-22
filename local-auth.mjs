@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { daily, finishTask } from "./dailyReview.ts";
 import { dateKey } from "./logic.ts";
 
-const target = "http://127.0.0.1:54321";
+const target =
+  process.env.VESTLY_QA === "1"
+    ? "http://127.0.0.1:55321"
+    : "http://127.0.0.1:54321";
 const config = JSON.parse(
   execFileSync("supabase", ["status", "-o", "json"], {
     encoding: "utf8",
