@@ -169,6 +169,30 @@ try {
   assert.equal((await rooms(a.db, "view", { room })).length, 1);
   await ok(second.auth.signOut({ scope: "local" }));
   assert.equal((await ok(second.auth.getSession())).session, null);
+
+  // Usar apenas a conta descartável. Nunca imprimir a sessão ou as senhas.
+  const password = crypto.randomUUID();
+  await ok(a.db.auth.updateUser({ password }));
+  const previous = await second.auth.signInWithPassword(a.creds);
+  assert.equal(previous.error?.code, "invalid_credentials");
+  assert.equal((await ok(second.auth.getSession())).session, null);
+  const signed = await ok(
+    second.auth.signInWithPassword({
+      email: a.creds.email,
+      password,
+    }),
+  );
+  assert.equal(signed.user.id, a.id);
+  const preserved = await ok(
+    second.from("vestly").select("payload,version").single(),
+  );
+  assert.equal(preserved.version, 3);
+  assert.deepEqual(preserved.payload, reopened.payload);
+  assert.equal((await ok(b.db.from("vestly").select())).length, 0);
+  await ok(second.auth.signOut({ scope: "local" }));
+  console.log(
+    "Troca de senha OK • senha anterior recusada, estudos e isolamento preservados",
+  );
   console.log(
     "Supabase local OK • cadastro, login, RLS, conflito de versão, Storage, salas e saída",
   );
