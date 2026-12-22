@@ -1,3 +1,4 @@
+import { comparePayment } from "./supabase/functions/worker/reconcile.ts";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { createHmac, randomBytes } from "node:crypto";
@@ -192,7 +193,10 @@ await assert.rejects(
   /já vinculado/,
 );
 await user(other);
-assert.equal((await shop("report")).filter((r) => r.partner === null).length, 1);
+assert.equal(
+  (await shop("report")).filter((r) => r.partner === null).length,
+  1,
+);
 await server();
 await change("in_mediation", 1000);
 await assert.rejects(payment("prepare", buy), /Aguarde/);
@@ -216,5 +220,87 @@ await db.exec("reset role");
 await db.exec(sql("migrations/" + migration));
 await user(buyer);
 assert.equal(await access(), false);
+const audit = "20261201001300_reconciliation.sql";
+await db.exec("reset role");
+await db.exec(sql("migrations/" + audit));
+const next = () => run("select next_payment_check($1) v", [buyer]);
+const finish = (snap, outcome) =>
+  run("select finish_payment_check($1,$2) v", [JSON.stringify(snap), outcome]);
+const reasons = async () =>
+  (await db.query("select reason from vestly_private.payment_review")).rows.map(
+    (r) => r.reason,
+  );
+await user(other);
+await assert.rejects(next(), /permission denied/);
+await assert.rejects(finish({}, "matched"), /permission denied/);
+await assert.rejects(reasons(), /permission denied/);
+await server();
+assert.equal(await next(), null);
+await db.exec(
+  "reset role;update vestly_private.orders set created=now()-interval '30 minutes'",
+);
+await server();
+const snap = await next();
+assert.equal(snap.id, order.id);
+assert.equal(await next(), null);
+const current = {
+  ...p,
+  status: "refunded",
+  date_last_updated: new Date(now + 3000).toISOString(),
+};
+const compare = (results, total = results.length) =>
+  comparePayment(snap, "TEST-fake", "42", buyer, async (url, opts) => {
+    assert.equal(url.origin, "https://api.mercadopago.com");
+    assert.equal(url.searchParams.get("external_reference"), order.id);
+    assert.equal(opts.redirect, "error");
+    return Response.json({ paging: { total }, results });
+  });
+assert.equal(await compare([current]), "matched");
+assert.equal(await compare([p]), "different");
+assert.equal(await compare([]), "missing");
+assert.equal(await compare([current], 2), "multiple");
+assert.equal(await compare([{ ...current, live_mode: true }]), "invalid");
+assert.equal(await compare([{ ...current, transaction_amount: 1 }]), "invalid");
+assert.equal(
+  await compare([{ ...current, external_reference: other }]),
+  "invalid",
+);
+assert.equal(
+  await comparePayment(snap, "TEST-x", "42", buyer, async () => {
+    throw Error();
+  }),
+  "unavailable",
+);
+await assert.rejects(
+  comparePayment(snap, "live", "42", buyer, async () => assert.fail()),
+  /inválida/,
+);
+assert.equal(
+  await finish({ ...snap, ticket: crypto.randomUUID() }, "matched"),
+  false,
+);
+assert.equal(await finish({ ...snap, status: "approved" }, "matched"), false);
+assert.equal(await finish(snap, "different"), true);
+assert.equal(await finish(snap, "matched"), false);
+await db.exec("reset role");
+assert.deepEqual(await reasons(), ["different"]);
+await db.exec(
+  "update vestly_private.payment_checks set started=now()-interval '2 hours'",
+);
+await server();
+const again = await next();
+assert.equal(await finish(again, "matched"), true);
+await db.exec("reset role");
+assert.deepEqual(await reasons(), []);
+await db.exec(sql("rollback/" + audit));
+await db.exec(sql("migrations/" + audit));
+assert.equal(
+  await run("select count(*)::int v from vestly_private.payment_checks"),
+  1,
+);
+await user(buyer);
+assert.equal(await access(), false);
+assert.equal((await shop("status")).status, "refunded");
+console.log("Conferência de teste, fila privada, limites e reversão OK");
 await db.close();
 console.log("Rollback e reaplicação sem perder o pedido OK");

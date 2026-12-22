@@ -24,7 +24,7 @@ import { readdirSync } from "node:fs";
 const account = "20261201001200_account.sql";
 for (const f of readdirSync("supabase/migrations")
   .sort()
-  .filter((f) => f !== account))
+  .filter((f) => f < account))
   await db.exec(readFileSync("supabase/migrations/" + f, "utf8"));
 await check();
 await db.exec(
@@ -32,7 +32,10 @@ await db.exec(
 );
 const migrateAccount = (dir) =>
   db.exec(readFileSync("supabase/" + dir + "/" + account, "utf8"));
-await migrateAccount("migrations");
+for (const f of readdirSync("supabase/migrations")
+  .sort()
+  .filter((f) => f >= account))
+  await db.exec(readFileSync("supabase/migrations/" + f, "utf8"));
 await check();
 if (process.env.LEGACY) {
   assert.equal(

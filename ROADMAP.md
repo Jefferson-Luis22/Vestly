@@ -10,7 +10,7 @@ Trabalho em `codex/vestly-preparacao-comercial`, a partir de `codex/vestly-mapa-
 | 3. Estudos | Replanejamento, vínculos, revisão adaptada, questões e cartões. Retrospectiva em PNG com comparação e compartilhamento. Intercâmbio Anki em texto | Conferir importação no Anki externo, envio da imagem em celulares reais, simulados, redações e evolução em homologação |
 | 4. Estuda Junto | Convites de uso único, revogação, privacidade, rankings e reconexão em Chromium | Comparar cronômetros e troca de dia em aparelhos físicos |
 | 5. Experiência | Fluxo inicial sem dados, estados de conexão, rótulos, foco e telas pequenas | Avaliação com leitor de tela, teclado, contraste e usuários iniciantes |
-| 6. Comércio | R$ 159,90 em pagamento único vitalício, cupons, autorização no servidor, eventos simulados e minutas | Testar no sandbox do provedor, definir escopo de acesso, implementar controle dos recursos pagos e aprovar textos e atendimento |
+| 6. Comércio | R$ 159,90 em pagamento único vitalício, cupons, autorização no servidor, eventos simulados, conferência periódica opcional, fila privada de divergências e minutas | Testar no sandbox do provedor, definir escopo de acesso, implementar controle dos recursos pagos e aprovar textos e atendimento |
 | 7. Aceite | Regressão local e procedimentos de reversão documentados | Evidências externas, piloto, recuperação ensaiada e aprovação expressa antes de qualquer lançamento |
 
 ## Retomada

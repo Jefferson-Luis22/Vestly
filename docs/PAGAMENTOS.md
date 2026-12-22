@@ -28,4 +28,25 @@ Suspender novas preferências, manter o recebimento de eventos com monitoração
 
 Para ensaiar a reversão, fazer cópia de segurança e usar um banco isolado. Após conciliar e pausar a ingestão, aplicar `supabase/rollback/20261201001100_checkout.sql` e restaurar as versões anteriores das funções e do cliente em conjunto. O script preserva pedidos, eventos e a tabela privada de tentativas. A versão antiga não deve receber vendas. Conferir as contagens, reaplicar em ambiente descartável e validar o replay antes de qualquer mudança externa. Não alterar manualmente o histórico de migrações do serviço remoto.
 
-**Decisões ainda abertas.** Definir o escopo do acesso vitalício, tratamento de contas anteriores e compras repetidas, retenção fiscal e exclusão de conta, critérios de estorno, suporte e acesso offline. A versão de teste apaga pedidos associados ao excluir a conta. Não há conciliação periódica com o provedor, fila de revisão manual nem devolução automática do limite de cupom mediante expiração comprovada. Todos esses itens precisam de homologação antes da abertura comercial.
+**Decisões ainda abertas.** Definir o escopo do acesso vitalício, tratamento de contas anteriores e compras repetidas, retenção fiscal e exclusão de conta, critérios de estorno, suporte e acesso offline. A migração 01200 bloqueia exclusão de contas com pedidos. Falta homologar a conferência periódica e decidir sobre a devolução do limite de cupom mediante expiração comprovada. Todos esses itens precisam de homologação antes da abertura comercial.
+
+## Conferência de pagamentos de teste
+
+A migração 01300 e o worker implementam uma verificação opcional. Ela vem desligada. Use apenas em homologação isolada, com a conta descartável de `MP_TEST_UID`, o vendedor de teste e o agendamento já configurado. Após validar o webhook e o acesso à pesquisa por referência, defina `MP_TEST_RECONCILE=enabled` no cofre do worker. Remova essa variável para suspender a verificação sem interromper notificações.
+
+O worker seleciona um pedido por hora dessa conta, a partir de 15 minutos da criação. Pedidos nunca conferidos têm prioridade, seguidos pelos de verificação mais antiga. A pesquisa por referência externa consulta o Mercado Pago com credencial de teste. A comparação exige ambiente de teste, vendedor esperado, referência, BRL, valor, pagamento, estado e horário. O procedimento só registra a última conferência. Não aprova vendas, altera pedidos, devolve valores ou libera cupons.
+
+Na conexão administrativa de homologação, use a consulta abaixo. Trate identificadores como internos.
+
+```sql
+select order_id, reason, started, finished
+from vestly_private.payment_review
+order by started;
+```
+
+- `missing` pode indicar preferência ainda sem pagamento. Confira o extrato antes de qualquer intervenção.
+- `multiple` inclui novas tentativas após recusas. Revise todas as tentativas.
+- `invalid` ou `different` exige comparar o extrato de teste e os eventos oficiais, inclusive reembolso parcial. Solicite reenvio do evento pelo provedor após investigar. Não ajuste o estado por SQL.
+- `unavailable` indica falha de consulta. `interrupted` indica reserva sem conclusão após cinco minutos, inclusive se o pedido mudou durante a consulta. Verifique o worker e aguarde a próxima rodada.
+
+Uma conferência posterior com correspondência retira a pendência da fila. Para reverter, desligue a opção, aguarde as execuções terminarem e ensaie `supabase/rollback/20261201001300_reconciliation.sql` na base descartável. Os resultados privados são preservados. O teste local usa respostas simuladas e não comprova a compatibilidade do provedor externo.
