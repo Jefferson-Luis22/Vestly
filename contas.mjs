@@ -72,7 +72,21 @@ async function accountPage() {
     }
     if (u.pathname === "/rest/v1/rpc/study") return reply(null);
     if (u.pathname === "/rest/v1/rpc/shop") return reply({});
-    if (u.pathname === "/rest/v1/rpc/rooms") return reply([]);
+    if (u.pathname === "/rest/v1/rpc/rooms") {
+      const { op, args } = req.postDataJSON();
+      if (id !== "Ana") return reply([]);
+      if (op === "list")
+        return reply([{ room: "one", title: "Grupo de teste" }]);
+      if (op !== "view" || args.room !== "one") return reply({}, 403);
+      const active = { status: "Estudando agora", remaining: 300, me: false };
+      return reply([
+        { ...active, name: "Eu", me: true },
+        { ...active, name: "Oculto", status: null, remaining: null },
+        { ...active, name: "Expirado", remaining: 0 },
+        { ...active, name: "Visível", sub: "Geometria" },
+        { ...active, name: "Sem matéria", sub: null },
+      ]);
+    }
     if (u.pathname !== "/rest/v1/vestly") return reply({}, 403);
     const row = rows.get(id);
     if (method !== "POST" && u.searchParams.get("owner") !== "eq." + id)
@@ -194,6 +208,31 @@ async function checkRedirects() {
   await signup.goto(callback("signup"));
   await signup.getByText("80%").first().waitFor();
   assert.equal(signup.url(), app);
+  const presence = signup.locator(".study-now p");
+  await presence.first().waitFor();
+  assert.deepEqual(await presence.allTextContents(), [
+    "Visível · Grupo de teste · Geometria",
+    "Sem matéria · Grupo de teste",
+  ]);
+  await signup.context().setOffline(true);
+  await presence.first().waitFor({ state: "detached" });
+  await signup.context().setOffline(false);
+  await presence.first().waitFor();
+  const consent = signup.getByLabel("Acompanhar meu uso neste aparelho");
+  await click(signup, "Piloto de sete dias · opcional");
+  assert.equal(await consent.isChecked(), false);
+  await consent.check();
+  await signup.getByText(/Retorno em 1 dia/).waitFor();
+  const pilotStorage = () =>
+    signup.evaluate(() => localStorage.getItem("vestly:pilot:Ana"));
+  assert.doesNotMatch(
+    await pilotStorage(),
+    /Geometria|Visível|Grupo de teste|Funções/,
+  );
+  await consent.uncheck();
+  assert.equal(await pilotStorage(), null);
+  await consent.check();
+  await signup.getByText(/Retorno em 1 dia/).waitFor();
   await click(signup, "Perfil");
   await click(signup, "Sair");
   await signup.getByRole("button", { name: "Entrar" }).waitFor();
@@ -201,6 +240,12 @@ async function checkRedirects() {
   await login("Beto", signup);
   await signup.getByText("Registrar estudo", { exact: true }).first().waitFor();
   assert.equal(await signup.getByText("80%").count(), 0);
+  await click(signup, "Piloto de sete dias · opcional");
+  assert.equal(await consent.isChecked(), false);
+  assert.equal(await presence.count(), 0);
+  console.log(
+    "OK • presença autorizada, desconexão, indicadores opcionais e troca de conta",
+  );
   assert.ok(
     events.some(
       ([id, action, scope]) =>
