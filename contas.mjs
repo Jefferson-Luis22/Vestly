@@ -207,6 +207,75 @@ async function authFlows() {
   ]);
   await p.close();
 }
+async function gmailFlow() {
+  const p = await page();
+  await p.setViewportSize({ width: 360, height: 780 });
+  const email = "vestly.teste+simulado@gmail.com";
+  const traffic = [];
+  let status = 422,
+    code = "email_address_not_authorized";
+  await p.route("https://vestly-test.supabase.co/**", async (route) => {
+    const req = route.request(),
+      u = new URL(req.url());
+    const headers = { "access-control-allow-origin": "*" };
+    if (req.method() === "OPTIONS") return route.fulfill({ json: {}, headers });
+    traffic.push(u.pathname);
+    const data = req.postDataJSON();
+    assert.equal(data.email, email);
+    if (u.pathname === "/auth/v1/resend") {
+      assert.equal(data.type, "signup");
+      assert(!("password" in data));
+      assert.equal(u.searchParams.get("redirect_to"), app);
+    }
+    return route.fulfill({
+      status,
+      headers,
+      json:
+        status === 200
+          ? {}
+          : {
+              error_code: code,
+              msg: status === 500 ? "Error sending confirmation email" : "test",
+            },
+    });
+  });
+  await p.goto(app);
+  await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await p.fill("[name=email]", email);
+  await p.fill("[name=password]", "simulado123");
+  await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await p.getByText(/recusou este destinatário/).waitFor();
+  status = 500;
+  await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await p.getByText(/servidor não conseguiu enviar/).waitFor();
+  status = 429;
+  code = "over_email_send_rate_limit";
+  await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await p.getByText(/limite de envio de e-mails/).waitFor();
+  status = 200;
+  await p.getByRole("button", { name: "Cadastrar", exact: true }).click();
+  await p.getByText("Confira seu e-mail para confirmar o cadastro.").waitFor();
+  assert.equal(await p.inputValue("[name=email]"), email);
+  assert.equal(await p.inputValue("[name=password]"), "");
+  status = 400;
+  code = "email_not_confirmed";
+  await p.fill("[name=password]", "simulado123");
+  await click(p, "Entrar");
+  await p.getByText(/Falta confirmar o e-mail/).waitFor();
+  await click(p, "Reenviar confirmação");
+  assert.equal(await p.locator("[name=password]").count(), 0);
+  assert.equal(traffic.length, 5);
+  status = 200;
+  await p
+    .getByRole("button", { name: "Reenviar confirmação", exact: true })
+    .click();
+  await p.getByText(/Se o cadastro estiver pendente/).waitFor();
+  assert.deepEqual(traffic.slice(4), ["/auth/v1/token", "/auth/v1/resend"]);
+  await p.close();
+  console.log(
+    "OK • Gmail simulado, envio recusado, falha no servidor, limite e reenvio da confirmação",
+  );
+}
 async function checkRedirects() {
   const callback = (type) =>
     app +
@@ -279,6 +348,7 @@ async function checkRedirects() {
   );
 }
 try {
+  await gmailFlow();
   await authFlows();
   console.log(
     "OK • link expirado, cadastro, pedido de recuperação e login inválido",

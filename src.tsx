@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { authMessage } from "./authMessages";
 import { Retrospectiva } from "./Retrospectiva";
 import { removeAccount } from "./removal.ts";
 import { Today } from "./Today";
@@ -249,7 +250,9 @@ function Root() {
     [mode, M] = state("Entrar"),
     [msg, S] = state(""),
     [info, I] = state(false),
-    [busyAuth, Busy] = state(false);
+    [busyAuth, Busy] = state(false),
+    [emailInput, setEmailInput] = state(""),
+    [showResend, setShowResend] = state(false);
   const pending = React.useRef(false), exiting = React.useRef(false);
   effect(() => {
     if (!db) return;
@@ -263,6 +266,10 @@ function Root() {
         } else if (authRedirect === "recovery") M("Nova senha");
       }
       if (event === "PASSWORD_RECOVERY" && s) M("Nova senha");
+      if (s?.user || event === "SIGNED_OUT") {
+        setEmailInput("");
+        setShowResend(false);
+      }
       if (event === "SIGNED_OUT") {
         M("Entrar");
         I(false);
@@ -307,38 +314,29 @@ function Root() {
     const action = mode;
     const data = new FormData(e.currentTarget);
     const email = String(data.get("email") || "").trim();
+    setEmailInput(email);
     const password = String(data.get("password") || "");
     S("Aguarde…");
     try {
       const r = action === "Cadastrar"
         ? await db.auth.signUp({ email, password, options: { emailRedirectTo: base } })
+        : action === "Reenviar confirmação"
+          ? await db.auth.resend({ type: "signup", email, options: { emailRedirectTo: base } })
         : action === "Recuperar senha"
           ? await db.auth.resetPasswordForEmail(email, { redirectTo: base })
           : action === "Nova senha"
             ? await db.auth.updateUser({ password })
             : await db.auth.signInWithPassword({ email, password });
       if (r.error) throw r.error;
-      S(action === "Cadastrar" ? "Confira seu e-mail para confirmar o cadastro."
+      setShowResend(action === "Cadastrar" && !(r.data && "session" in r.data && r.data.session));
+      S(action === "Reenviar confirmação" ? "Se o cadastro estiver pendente, confira a caixa de entrada e o spam."
+        : action === "Cadastrar" ? "Confira seu e-mail para confirmar o cadastro."
         : action === "Recuperar senha" ? "Se a conta existir, confira seu e-mail para recuperar a senha."
         : action === "Nova senha" ? "Senha atualizada." : "");
       M("Entrar");
     } catch (error: any) {
-      const messages: Record<string, string> = {
-        invalid_credentials: "E-mail ou senha incorretos.",
-        email_not_confirmed: "Confirme seu e-mail antes de entrar.",
-        email_address_not_authorized: "O serviço de e-mail não permite este destinatário. Contate o suporte.",
-        over_email_send_rate_limit: "Limite de envio de e-mails atingido. Aguarde antes de tentar novamente.",
-        over_request_rate_limit: "Muitas tentativas. Aguarde e tente novamente.",
-        weak_password: "Escolha uma senha mais forte.",
-        signup_disabled: "O cadastro está temporariamente indisponível.",
-        email_provider_disabled: "O cadastro por e-mail está indisponível.",
-        validation_failed: "Confira o formato dos dados informados.",
-        otp_expired: "O link expirou. Solicite outro.",
-        same_password: "Escolha uma senha diferente da anterior."
-      };
-      S(messages[error?.code] || (error?.name === "AuthRetryableFetchError"
-        ? "Não foi possível conectar. Verifique sua internet."
-        : "Não foi possível concluir a solicitação. Tente novamente ou contate o suporte."));
+      setShowResend(error?.code === "email_not_confirmed");
+      S(authMessage(error));
     } finally {
       pending.current = false;
       Busy(false);
@@ -400,10 +398,15 @@ function Root() {
                 <>
                 <form key={mode} onSubmit={auth}>
                   {mode !== "Nova senha" && (
-                    <F id="email" type="email" autoComplete="username" required />
+                    <F id="email" type="email" value={emailInput}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmailInput(e.target.value)}
+                      autoCapitalize="none" spellCheck={false} autoComplete="username" required />
                   )}
-                  {mode !== "Recuperar senha" && (
+                  {mode !== "Recuperar senha" && mode !== "Reenviar confirmação" && (
                     <F id="password" type="password" autoComplete={mode === "Entrar" ? "current-password" : "new-password"} minLength={8} required />
+                  )}
+                  {(mode === "Cadastrar" || mode === "Nova senha") && (
+                    <small>Use pelo menos 8 caracteres na senha.</small>
                   )}
                   <button type="submit" disabled={busyAuth} className="primary">
                     {mode}
@@ -411,6 +414,12 @@ function Root() {
                   </button>
                 </form>
                   <p role="status" aria-live="polite">{msg}</p>
+                  {showResend && mode === "Entrar" && (
+                    <button type="button" disabled={busyAuth} onClick={() => {
+                      M("Reenviar confirmação");
+                      S("Confira o endereço e a pasta de spam antes de pedir outro link.");
+                    }}>Reenviar confirmação</button>
+                  )}
                   {mode === "Nova senha" ? (
                     <button type="button" disabled={busyAuth} onClick={exit}>Cancelar e sair</button>
                   ) : ["Entrar", "Cadastrar", "Recuperar senha"]
@@ -422,6 +431,7 @@ function Root() {
                         key={x}
                         onClick={() => {
                           M(x);
+                          setShowResend(false);
                           S("");
                         }}
                       >
