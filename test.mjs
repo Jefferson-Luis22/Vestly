@@ -210,3 +210,194 @@ test("encaixe desligado ou lotado preserva a fila, agrupa assuntos iguais", () =
   assert.equal(rows.filter((x) => x.t === 1).length, 1);
   assert.deepEqual(fitReviews(rows, rows, { ...p, auto: "on" }, now), rows);
 });
+import { nextReview, topicsFor } from "./logic.ts";
+test("erros repetidos reduzem o avanço só do item avaliado", () => {
+  const spacing = [1, 3, 7, 15],
+    q = { id: "x", t: 6, index: 1 },
+    logs = [0, 1].map((grade) => ({ t: 16, kind: 6, grade, ref: "x" }));
+  assert.deepEqual(nextReview(q, 2, spacing, logs), { index: 1, gap: 3 });
+  assert.equal(nextReview({ ...q, id: "y" }, 2, spacing, logs).gap, 7);
+  assert.equal(nextReview({ ...q, index: 10 }, 1, spacing, logs).gap, 7);
+  const card = { ...q, t: 5, gap: 10 };
+  assert.equal(nextReview(card, 2, spacing, logs).gap, 20);
+  const misses = logs.map((r) => ({ ...r, kind: 5 }));
+  assert.equal(nextReview(card, 2, spacing, misses).gap, 12);
+  assert.equal(nextReview(card, 0, spacing, misses).gap, 1);
+  assert.equal(
+    nextReview(card, 3, spacing, [{ ...misses[0], grade: 2 }, ...misses]).gap,
+    30,
+  );
+});
+test("sugestões vinculadas à disciplina sem duplicar grafias equivalentes", () => {
+  const rows = [
+    { sub: "Física", topic: "Óptica" },
+    { sub: " Química ", topic: "  soluções" },
+    { sub: "Química", topic: "pH" },
+  ];
+  assert.deepEqual(topicsFor("QUÍMICA", { Química: "Soluções" }, rows), [
+    "Soluções",
+    "pH",
+  ]);
+});
+import { removeRecord } from "./logic.ts";
+test("retificar matéria atualiza erros e agenda sem perder cartões pessoais", () => {
+  const study = {
+    id: "a",
+    t: 2,
+    sub: "História",
+    topic: "Leis",
+    date: "2026-04-03",
+    total: 2,
+    hit: 0,
+    details: [{ id: "e", front: "Questão", back: "" }],
+  };
+  const rows = reconcile([], study, study.date);
+  const card = rows.find((x) => x.t === 5);
+  const enriched = [
+    { t: 1, id: "b", reviewId: "review-e" },
+    ...rows.map((x) => (x === card ? { ...x, back: "Correção" } : x)),
+  ];
+  const corrected = reconcile(
+    enriched,
+    { ...study, sub: "Física" },
+    "2026-04-10",
+  );
+  assert(corrected.every((x) => x.sub === "Física"));
+  assert.equal(corrected.find((x) => x.t === 5).date, study.date);
+  const complete = reconcile(
+    corrected,
+    { ...corrected[0], hit: 2 },
+    "2026-04-10",
+  );
+  assert.deepEqual(complete[0].details, []);
+  assert.equal(complete.filter((x) => x.t === 6).length, 0);
+  assert.equal(complete.find((x) => x.t === 1).reviewId, undefined);
+  assert.equal(complete.find((x) => x.t === 5).back, "Correção");
+  assert.equal(card.back, "");
+  assert.deepEqual(removeRecord(rows, study), []);
+});
+test("errar a mesma questão reativa uma revisão e um cartão, sem duplicar", () => {
+  const first = {
+    id: "a",
+    question: "q",
+    t: 2,
+    total: 1,
+    hit: 0,
+    details: [{ id: "a", front: "?", back: "!" }],
+  };
+  const second = {
+    ...first,
+    id: "b",
+    details: [{ ...first.details[0], id: "b" }],
+  };
+  const initial = reconcile([], first, "2026-04-20");
+  const again = reconcile(initial, second, "2026-04-12");
+  assert.equal(again.length, 4);
+  assert(
+    again
+      .filter((x) => x.t !== 2)
+      .every((x) => x.date === "2026-04-12" && x.attempt === "b"),
+  );
+  const undo = removeRecord(again, second);
+  assert.equal(undo.length, 3);
+  assert(undo.filter((x) => x.t !== 2).every((x) => x.attempt === "a"));
+  assert.deepEqual(removeRecord(undo, first), []);
+});
+import { planChanges } from "./logic.ts";
+const now = new Date(2026, 4, 10, 8);
+const config = {
+  wake: "09:00",
+  sleep: "11:00",
+  pause: 5,
+  margin: 0,
+  cap: 90,
+  size: 30,
+  topics: "",
+  locks: [],
+};
+const block = {
+  t: 1,
+  id: "a",
+  date: "2026-05-10",
+  sub: "Física",
+  topic: "Óptica",
+  start: "09:00",
+  min: 30,
+};
+test("pausa e dia leve preservam a carga e a identidade do compromisso", () => {
+  const rest = planChanges([block], config, "Descanso", [], now);
+  assert.deepEqual(rest.added, [{ ...block, date: "2026-05-11" }]);
+  const light = planChanges([block], config, "Leve", [], now);
+  assert.deepEqual(
+    light.added.map((x) => [x.date, x.min]),
+    [
+      ["2026-05-10", 10],
+      ["2026-05-11", 20],
+    ],
+  );
+  assert.equal(light.added[0].id, block.id);
+  assert.notEqual(light.added[1].id, block.id);
+  const noRoom = planChanges(
+    [block],
+    { ...config, exam: block.date },
+    "Leve",
+    [],
+    now,
+  );
+  assert.deepEqual(noRoom.moves, []);
+  assert.deepEqual(noRoom.added, []);
+  assert.deepEqual(noRoom.out, [block]);
+});
+test("replanejar semana preserva prioridades altas, histórico e compromissos lotados", () => {
+  const high = { ...block, id: "b", priority: "Alta", start: "10:00" };
+  const busy = { ...block, id: "c", date: "2026-05-17", min: 90 };
+  const done = { ...block, id: "d", done: true };
+  const plan = planChanges(
+    [block, high, busy, done],
+    config,
+    "Semana",
+    [],
+    now,
+  );
+  assert.deepEqual(plan.moves, [block]);
+  assert.equal(plan.added[0].date, "2026-05-18");
+  const miss = { ...block, id: "e", date: "2026-05-01" };
+  const catchup = planChanges([block, miss], config, "Atrasados", [], now);
+  assert.equal(catchup.added[0].start, "09:35");
+});
+test("plano usa a disciplina canônica e preserva a revisão mais urgente", () => {
+  const reviews = ["2026-05-13", "2026-05-11"].map((date) => ({
+    ...block,
+    t: 6,
+    id: date,
+    date,
+  }));
+  const plan = planChanges(
+    reviews,
+    { ...config, auto: "on", topics: " física | Óptica | 20" },
+    "Novo",
+    ["Física"],
+    now,
+  );
+  assert.equal(plan.added.length, 2);
+  assert.equal(plan.added[0].date, "2026-05-11");
+  assert.equal(plan.added[1].sub, "Física");
+  assert.throws(() => planChanges([block], config, "Trocar", ["Física"], now));
+  assert.throws(() =>
+    planChanges(
+      [],
+      { ...config, topics: "Física | Óptica | 20 | 10" },
+      "Novo",
+      ["Física"],
+      now,
+    ),
+  );
+});
+test("reagendar revisão substitui só o bloco automático pendente", () => {
+  const r = { ...block, t: 6 },
+    c = { ...config, auto: "on" };
+  const old = fitReviews([], [r], c, now);
+  const next = fitReviews(old, [old[0], { ...r, date: "2026-05-11" }], c, now);
+  assert.equal(next.length, 2);
+  assert.equal(next[0].date, "2026-05-11");
+});

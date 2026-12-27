@@ -1,0 +1,53 @@
+.vestly-today {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.vestly-today .hero > div {
+  max-width: 68%;
+}
+.vestly-today .hero p {
+  max-width: 48ch;
+}
+.daily-progress progress {
+  width: 100%;
+}
+.daily-progress header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.daily-progress button[aria-pressed="true"] {
+  background: var(--pale);
+}
+.daily-exercise {
+  border-top: 4px solid #528bc7;
+}
+.daily-exercise h2,
+.daily-exercise h3 {
+  margin: 14px 0;
+}
+.daily-exercise .line {
+  margin-top: 12px;
+}
+.daily-exercise p,
+.daily-exercise h3 {
+  white-space: pre-wrap;
+}
+.study-now {
+  margin-top: 12px;
+}
+@media (max-width: 660px) {
+  .vestly-today .hero > div {
+    max-width: 100%;
+  }
+  .vestly-today .hero .art {
+    opacity: 0.22;
+  }
+  .vestly-today .hero p {
+    color: #142b4a;
+  }
+  .vestly-today .hero button {
+    font-size: 14px;
+  }
+}

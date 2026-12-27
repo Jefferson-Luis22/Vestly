@@ -99,9 +99,16 @@ O histórico permanece no documento. Não existe uma segunda carga de sessões a
 
 ## Login e recuperação
 
-Em Authentication → Providers → Email, habilite o provedor e confirmação de e-mail. Defina senha mínima de oito caracteres ou mais. Em URL Configuration configure Site URL e Redirect URLs com o endereço exato exibido em GitHub → Settings → Pages. Para o Pages padrão deste repositório, confira https://jefferson-luis22.github.io/Vestly/ com maiúsculas e barra final. Em homologação use o endereço próprio de teste. Autorize http://localhost:5173/ somente no projeto de teste. Confira também o redirecionamento de recuperação de senha.
+Em Authentication → Providers → Email, verifique se o cadastro de novos usuários e o provedor por e-mail estão habilitados. Mantenha a confirmação de e-mail e a senha mínima de oito caracteres. No projeto oficial, verifique o destino https://vestly-teste.vercel.app/ em URL Configuration → Site URL e Redirect URLs. A rota /piloto/ usa armazenamento local e não processa confirmações de cadastro. Autorize localhost somente no projeto de teste.
 
-Em Authentication → Emails → SMTP configure host, porta, remetente e credenciais do seu serviço no painel, nunca no frontend. Verifique SPF e DKIM do domínio. Só envie e-mails a contas autorizadas. Teste confirmação, sair, entrar, recuperação e abertura do link em outro navegador. Sem SMTP próprio há limites de entrega e de destinatários.
+Para investigar um erro de cadastro, correlacione o horário da tentativa com Authentication → Logs. Registre somente horário, operação, status e código técnico. Não copie endereços, senhas, links, cabeçalhos ou tokens.
+
+- `email_address_not_authorized` indica restrição do serviço de envio. O [SMTP padrão do Supabase](https://supabase.com/docs/guides/auth/auth-smtp) limita os destinatários. Para usuários externos, configure um remetente autorizado em Authentication → Emails → SMTP com credenciais exclusivamente no painel. Confira domínio, SPF e DKIM. Não adicione estudantes como membros da equipe.
+- `over_email_send_rate_limit` ou HTTP 429 exige aguardar a janela de envio e conferir os limites do projeto e do provedor. Evite novas solicitações repetidas.
+- `Error sending confirmation email` exige verificar o retorno do provedor, o remetente e a configuração SMTP. Uma resposta HTTP 500 também pode ter outras causas. Confira o erro do servidor antes de alterar qualquer configuração.
+- `email_not_confirmed` permite solicitar o reenvio em Entrar → Reenviar confirmação. A pessoa confere o endereço e envia uma única solicitação. O formulário não envia a senha nessa operação.
+
+Teste cadastro, reenvio, confirmação, saída, entrada e recuperação com uma caixa autorizada. Os testes do navegador interceptam o tráfego e não comprovam a entrega externa.
 
 ## Funções e serviços externos
 
