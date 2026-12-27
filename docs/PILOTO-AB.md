@@ -4,7 +4,7 @@
 
 ## Antes da primeira sessão
 
-Cada participante recebe uma cópia do arquivo Vestly-piloto.html e usa o mesmo navegador, perfil e arquivo por sete dias. Prefira computador e janela normal. O modo local dispensa conta, cobrança e conexão com o banco. Use apenas apelidos A ou B e conteúdo fictício. Mover o arquivo ou limpar o navegador pode apagar o progresso. Não use um aparelho compartilhado. A planilha fica com o organizador.
+Cada participante abre https://vestly-teste.vercel.app/piloto/ no navegador e usa o mesmo perfil e endereço por sete dias. Como alternativa, use uma cópia do arquivo Vestly-piloto.html desde o início. Os registros não migram entre o arquivo e o link. Prefira computador e janela normal. O modo local dispensa conta, cobrança e conexão com o banco. Use apenas apelidos A ou B e conteúdo fictício. Mover o arquivo ou limpar o navegador pode apagar o progresso. Não use um aparelho compartilhado. A planilha fica com o organizador.
 
 O organizador explica a finalidade e combina como solicitar a retirada das respostas. Sugestão de retenção para aprovação antes de coletar dados — apagar as fichas individuais após a análise em D+7. Registrar apenas a decisão e os problemas gerais sem identificação. Se o voluntário preferir interromper, pare a coleta e apague a ficha correspondente.
 
@@ -16,11 +16,11 @@ Marque a resposta na ficha. Só prossiga se a pessoa aceitar. A aceitação é i
 
 ## Sessões
 
-1. **D0.** Abra o arquivo e escolha Abrir Vestly. Monte um perfil fictício. A começa sem registros. Para B, antes da medição, prepare um estudo fictício de matemática com uma revisão vencida. Ao abrir Início, inicie o cronômetro. Pergunte “O que você faria agora e por quê?”. Não indique o botão. Pare ao iniciar a primeira atividade. Se não começar, registre o obstáculo e deixe o tempo em branco.
+1. **D0.** Abra o piloto e escolha Abrir Vestly. Monte um perfil fictício. A começa sem registros. Para B, antes da medição, prepare um estudo fictício de matemática com uma revisão vencida. Ao abrir Início, inicie o cronômetro. Pergunte “O que você faria agora e por quê?”. Não indique o botão. Pare ao iniciar a primeira atividade. Se não começar, registre o obstáculo e deixe o tempo em branco.
 2. **D+1.** Observe se voltou espontaneamente antes do lembrete. Inicie uma revisão.
 3. **D+2.** Reduza o tempo disponível e adie uma atividade. Confira a agenda.
 4. **D+3.** Teste descanso e retomada do plano.
-5. **D+4.** Feche e reabra o arquivo. Confira se o progresso foi preservado.
+5. **D+4.** Feche e reabra o piloto. Confira se o progresso foi preservado.
 6. **D+5.** Abra Evolução e confira a prévia da retrospectiva sem enviá-la.
 7. **D+6.** Desconecte a rede, abra novamente e confira o resumo do dia.
 8. **D+7.** Registre se houve retorno espontâneo e pergunte o que ajudou, o que atrapalhou e se a pessoa usaria o Vestly novamente.

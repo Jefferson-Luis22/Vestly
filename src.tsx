@@ -382,7 +382,7 @@ function Root() {
               {import.meta.env.VESTLY_PREVIEW ? (
                 <small>VESTLY HOJE · PRÉVIA LOCAL</small>
               ) : !db && <small>MODO LOCAL</small>}
-              {(!db || mode === "Entrar" || mode === "Cadastrar") && (
+              {(!import.meta.env.VESTLY_PREVIEW && (!db || mode === "Entrar" || mode === "Cadastrar")) && (
                 <p>
                   <strong>{offer}</strong>
                 </p>
@@ -433,7 +433,7 @@ function Root() {
                 <>
                   <p>
                     {import.meta.env.VESTLY_PREVIEW
-                      ? "Abra o Vestly e crie seu perfil de teste para ver a missão do dia. Os estudos ficam só neste navegador, sem sincronização com sua conta."
+                      ? "Use um apelido e dados fictícios. Volte sempre pelo mesmo link e navegador. Seus estudos ficam neste aparelho, sem cadastro ou sincronização."
                       : "Modo de teste: não há conta online nem sincronização entre dispositivos. Seus estudos ficam neste navegador. Gerencie sua conta no Perfil antes de trocar de dispositivo ou limpar os dados."}
                   </p>
                   <button className="primary" onClick={() => U("local")}>
@@ -2783,5 +2783,5 @@ if (
   location.protocol !== "file:" &&
   import.meta.env.PROD
 )
-  navigator.serviceWorker.register("./sw.js");
+  navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js");
 createRoot(document.getElementById("root")!).render(<Root />);

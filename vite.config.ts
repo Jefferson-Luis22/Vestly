@@ -14,19 +14,21 @@ export default defineConfig(({ mode }) => {
       ))
   )
     throw new Error("Configuração pública do Supabase ausente ou inválida.");
+  const pilot = mode === "piloto";
   const preview =
+    pilot ||
     mode === "homologacao" ||
     (!official &&
       process.env.VERCEL === "1" &&
       process.env.VERCEL_GIT_COMMIT_REF ===
         "codex/vestly-preparacao-comercial");
-  if (preview && process.env.VERCEL_ENV === "production") {
+  if (preview && !pilot && process.env.VERCEL_ENV === "production") {
     throw new Error(
       "Use um deployment de Preview para a homologação do Vestly.",
     );
   }
   return {
-    base: "./",
+    base: pilot ? "/piloto/" : "./",
     publicDir: "supabase/public",
     plugins: [
       {
@@ -45,6 +47,10 @@ export default defineConfig(({ mode }) => {
     ],
     envPrefix: preview ? [] : "VITE_",
     define: { "import.meta.env.VESTLY_PREVIEW": JSON.stringify(preview) },
-    build: { assetsInlineLimit: 500000, cssCodeSplit: false },
+    build: {
+      outDir: pilot ? "dist/piloto" : "dist",
+      assetsInlineLimit: 500000,
+      cssCodeSplit: false,
+    },
   };
 });

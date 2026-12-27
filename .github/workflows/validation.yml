@@ -35,11 +35,12 @@ jobs:
           VITE_SUPABASE_URL: https://vestly-test.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_mock
         run: |
-          npm run build
+          npm run build:oficial
           python3 -m http.server 4179 -d dist --bind 127.0.0.1 &
           server=$!
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4179/ -o /dev/null
+          node piloto.browser.mjs
           node contas.mjs
           mv dist "$RUNNER_TEMP/mock"
   banco:

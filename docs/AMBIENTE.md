@@ -48,3 +48,9 @@ A branch `codex/vestly-preparacao-comercial` prepara uma demonstração local qu
 Após criar o commit de trabalho, execute `npm run preview:send` com Node 24.22 ou posterior da série 24. O comando confere a origem Git e a branch limpa, verifica tipos, executa testes, compila a demonstração e envia o commit validado para a mesma branch no GitHub. A integração Git da Vercel continua responsável pelo build remoto. Não há segunda implantação via API, alteração de domínio ou promoção.
 
 Para acompanhar o commit atual sem novo envio, execute `npm run preview:status`. A consulta usa apenas GET em api.vercel.com e exige VERCEL_TOKEN em Segredos. Se a conta tiver várias equipes, configure VERCEL_TEAM_ID para a equipe do projeto. Um erro após a confirmação no GitHub não desfaz o envio. Sem confirmação na API, verifique o acesso e repita apenas a consulta. READY indica que a Vercel concluiu o build da prévia, sem atestar o funcionamento da interface.
+
+## Piloto no endereço oficial
+
+O comando `npm run build:oficial` gera o aplicativo online na raiz e uma segunda compilação local em `dist/piloto/`. Essa pasta usa a base `/piloto/`, ignora variáveis VITE, tem manifesto e cache próprios e não recebe o módulo de notificações. A instalação do piloto não exige promover a prévia da branch. Para validar, sirva dist em 127.0.0.1 na porta 4179 com configuração simulada e rode `node piloto.browser.mjs` e `node contas.mjs`.
+
+O link do piloto é público. Usar dados fictícios. O progresso fica no perfil do navegador e não acompanha mudanças de endereço ou aparelho. O servidor de hospedagem recebe as requisições normais de acesso. Uma reversão do frontend remove a rota das novas compilações, mas cópias locais e caches anteriores podem persistir.
